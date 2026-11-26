@@ -6,3 +6,56 @@ html { scroll-behavior: smooth; }
 .inp { @apply w-full rounded-lg border border-ink/20 bg-card px-3 py-2 text-ink outline-none focus:ring-2 focus:ring-moss/50; }
 .btn-lg { @apply px-6 py-3 text-base; }
 .btn { @apply rounded-lg bg-moss px-4 py-2 font-medium text-white hover:bg-moss/90 disabled:opacity-50; }
+
+/* ===== Animasi UI ===== */
+@keyframes a-rise-k  { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes a-fade-k  { from { opacity: 0; } }
+@keyframes a-pop-k   { 0% { transform: scale(.5); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes a-sheet-k { from { opacity: 0; transform: translateY(28px) scale(.95); } }
+@keyframes a-drop-k  { from { opacity: 0; transform: translateY(-6px) scale(.96); } }
+@keyframes a-grow-k  { from { transform: scaleX(0); } }
+@keyframes a-in-r-k  { from { opacity: 0; transform: translateX(28px); } }
+@keyframes a-in-l-k  { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes a-leave-k { to { opacity: 0; transform: translateX(-20px) scale(.92); } }
+@keyframes a-shake-k {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); } 40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); } 80% { transform: translateX(3px); }
+}
+
+/* fill-mode "backwards": setelah selesai, transform kembali normal sehingga hover/drag tetap jalan */
+.a-rise  { animation: a-rise-k .38s cubic-bezier(.2, .8, .2, 1) backwards; }
+.a-fade  { animation: a-fade-k .2s ease-out backwards; }
+.a-pop   { animation: a-pop-k .35s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+.a-sheet { animation: a-sheet-k .3s cubic-bezier(.2, .8, .2, 1) backwards; }
+.a-drop  { animation: a-drop-k .16s ease-out backwards; transform-origin: top; }
+.a-grow  { animation: a-grow-k .6s cubic-bezier(.2, .8, .2, 1) backwards; transform-origin: left; }
+.a-leave { animation: a-leave-k .22s ease-in forwards; pointer-events: none; }
+.a-shake { animation: a-shake-k .4s ease-in-out; }
+.a-slide-r { animation: a-in-r-k .3s cubic-bezier(.2, .8, .2, 1) backwards; }
+.a-slide-l { animation: a-in-l-k .3s cubic-bezier(.2, .8, .2, 1) backwards; }
+/* geser antar kolom hanya di mobile */
+@media (min-width: 768px) { .m-slide-r, .m-slide-l { animation: none; } }
+@media (max-width: 767px) {
+  .m-slide-r { animation: a-in-r-k .28s ease-out backwards; }
+  .m-slide-l { animation: a-in-l-k .28s ease-out backwards; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a-rise, .a-fade, .a-pop, .a-sheet, .a-drop, .a-grow, .a-leave, .a-shake,
+  .a-slide-r, .a-slide-l, .m-slide-r, .m-slide-l { animation: none !important; }
+  .a-leave { opacity: 0; }
+}
+
+/* ===== Tambahan untuk Hero ===== */
+@keyframes a-tick-k  { from { opacity: 0; transform: translateY(-45%) scale(.9); } }
+@keyframes a-float-k { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-22px, 16px) scale(1.1); } }
+@keyframes a-sheen-k { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+
+.a-tick  { animation: a-tick-k .35s cubic-bezier(.2, .8, .2, 1) backwards; }
+.a-float { animation: a-float-k 9s ease-in-out infinite; }
+.a-sheen { animation: a-sheen-k 2.6s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .a-tick, .a-float, .a-sheen { animation: none !important; }
+}

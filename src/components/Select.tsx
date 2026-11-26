@@ -58,8 +58,8 @@ export default function Select({ value, onChange, options, label, className = ''
   };
 
   const btn = compact
-    ? `flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${tone ?? 'bg-ink/5 text-ink/80 hover:bg-ink/10'}`
-    : `${FIELD} flex w-full items-center justify-between gap-2 text-left ${open ? 'border-moss ring-4 ring-moss/15' : invalid ? '!border-rose-500/60' : ''}`;
+    ? `flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${tone ?? 'bg-ink/5 text-ink/80 hover:bg-ink/10'}`
+    : `${FIELD} flex w-full items-center justify-between gap-2 text-left active:scale-[0.97] ${open ? 'border-moss ring-4 ring-moss/15' : invalid ? '!border-rose-500/60' : ''}`;
 
   return (
     <div ref={ref} className={`relative ${className}`}>
@@ -72,14 +72,14 @@ export default function Select({ value, onChange, options, label, className = ''
         onKeyDown={key}
         className={`${btn} whitespace-nowrap`}
       >
-        <span className="truncate">{cur?.label}</span>
-        <FiChevronDown className={`shrink-0 opacity-60 transition-transform ${open ? 'rotate-180' : ''}`} size={compact ? 13 : 16} />
+        <span key={cur?.value} className="a-fade truncate">{cur?.label}</span>
+        <FiChevronDown className={`shrink-0 opacity-60 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} size={compact ? 13 : 16} />
       </button>
       {open && (
         <ul
           role="listbox"
           style={pal}
-          className="absolute left-0 top-full z-30 mt-1.5 max-h-60 w-max min-w-full max-w-[calc(100vw-2.5rem)] overflow-auto rounded-xl p-1 text-sm shadow-xl ring-1 ring-ink/15"
+          className="a-drop absolute left-0 top-full z-30 mt-1.5 max-h-60 w-max min-w-full max-w-[calc(100vw-2.5rem)] overflow-auto rounded-xl p-1 text-sm shadow-xl ring-1 ring-ink/15"
         >
           {options.map((o, i) => (
             <li
@@ -88,10 +88,10 @@ export default function Select({ value, onChange, options, label, className = ''
               aria-selected={o.value === value}
               onMouseEnter={() => setAct(i)}
               onClick={() => pick(o.value)}
-              className={`flex cursor-pointer items-center justify-between gap-4 rounded-lg px-3 py-2 ${i === act ? 'bg-ink/10' : ''} ${o.value === value ? 'font-medium text-moss' : ''}`}
+              className={`flex cursor-pointer items-center justify-between gap-4 rounded-lg px-3 py-2 transition-colors ${i === act ? 'bg-ink/10' : ''} ${o.value === value ? 'font-medium text-moss' : ''}`}
             >
               {o.label}
-              {o.value === value && <FiCheck size={14} />}
+              {o.value === value && <FiCheck size={14} className="a-pop" />}
             </li>
           ))}
         </ul>

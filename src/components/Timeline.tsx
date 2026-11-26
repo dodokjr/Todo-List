@@ -18,6 +18,7 @@ const thisMonth = () => { const d = new Date(); return new Date(Date.UTC(d.getFu
 // Timeline per bulan: bar dari tanggal Mulai sampai Tenggat (kalau salah satunya kosong, bar 1 hari)
 export default function Timeline({ tasks }: { tasks: T[] }) {
   const [m, setM] = useState(thisMonth);
+  const [dir, setDir] = useState(1); // arah geser saat ganti bulan
   const scroller = useRef<HTMLDivElement>(null);
 
   const y = m.getUTCFullYear();
@@ -29,7 +30,8 @@ export default function Timeline({ tasks }: { tasks: T[] }) {
   const today = localIso(new Date());
   const ti = idx(today);
   const isCurrent = m.getTime() === thisMonth().getTime();
-  const go = (n: number) => setM(new Date(Date.UTC(y, mo + n, 1)));
+  const go = (n: number) => { setDir(n); setM(new Date(Date.UTC(y, mo + n, 1))); };
+  const goToday = () => { setDir(thisMonth().getTime() > m.getTime() ? 1 : -1); setM(thisMonth()); };
 
   // Hanya tugas yang rentangnya menyentuh bulan ini
   const span = (t: T) => {
@@ -48,20 +50,20 @@ export default function Timeline({ tasks }: { tasks: T[] }) {
     if (!el) return;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     el.scrollLeft = ti >= 0 && ti < dim ? Math.max(0, (ti - 1) * COL * rem) : 0;
-  }, [ti, dim, rows.length > 0]);
+  }, [ti, dim, m, rows.length > 0]);
 
-  const nav = 'grid h-10 w-10 place-items-center rounded-xl bg-ink/5 text-ink/70 transition hover:bg-ink/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss';
+  const nav = 'grid h-10 w-10 place-items-center rounded-xl bg-ink/5 text-ink/70 transition hover:bg-ink/10 hover:text-ink active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss';
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div>
+        <div key={m.getTime()} className="a-fade">
           <h2 className="font-display text-2xl font-semibold tracking-tight">{NAMA[mo]} {y}</h2>
           <p className="text-xs text-ink/50">{rows.length ? `${rows.length} tugas di bulan ini` : 'Tidak ada tugas di bulan ini'}</p>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
           {!isCurrent && (
-            <button onClick={() => setM(thisMonth())} className="mr-1 rounded-xl bg-moss/10 px-3.5 py-2 text-sm font-medium text-moss transition hover:bg-moss/20">
+            <button onClick={goToday} className="a-pop mr-1 rounded-xl bg-moss/10 px-3.5 py-2 text-sm font-medium text-moss transition hover:bg-moss/20 active:scale-95">
               Hari ini
             </button>
           )}
@@ -71,15 +73,19 @@ export default function Timeline({ tasks }: { tasks: T[] }) {
       </div>
 
       {rows.length === 0 ? (
-        <div className="grid place-items-center gap-2 rounded-2xl bg-card px-6 py-14 text-center ring-1 ring-ink/10">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-moss/10 text-moss"><FiCalendar size={22} /></span>
+        <div key={m.getTime()} className={`${dir > 0 ? 'a-slide-r' : 'a-slide-l'} grid place-items-center gap-2 rounded-2xl bg-card px-6 py-14 text-center ring-1 ring-ink/10`}>
+          <span className="a-pop grid h-12 w-12 place-items-center rounded-2xl bg-moss/10 text-moss"><FiCalendar size={22} /></span>
           <p className="font-medium">{hasDated ? `Tidak ada tugas di ${NAMA[mo]}` : 'Belum ada tugas bertanggal'}</p>
           <p className="max-w-xs text-sm text-ink/60">
             {hasDated ? 'Pakai tombol panah untuk melihat bulan lain.' : 'Isi Mulai atau Tenggat di tampilan Papan, lalu tugasnya akan muncul di sini.'}
           </p>
         </div>
       ) : (
-        <div ref={scroller} className="overflow-x-auto rounded-2xl bg-card ring-1 ring-ink/10 [--lw:7.5rem] sm:[--lw:11rem]">
+        <div
+          key={m.getTime()}
+          ref={scroller}
+          className={`${dir > 0 ? 'a-slide-r' : 'a-slide-l'} overflow-x-auto rounded-2xl bg-card ring-1 ring-ink/10 [--lw:7.5rem] sm:[--lw:11rem]`}
+        >
           <div className="relative" style={{ minWidth: `calc(var(--lw) + ${dim * COL}rem)` }}>
             {/* Latar kolom: akhir pekan dan hari ini */}
             <div aria-hidden className="pointer-events-none absolute inset-y-0 left-[var(--lw)] right-0 grid" style={{ gridTemplateColumns: cols }}>
@@ -97,7 +103,7 @@ export default function Timeline({ tasks }: { tasks: T[] }) {
                   return (
                     <div key={+d} className="flex min-w-0 flex-col items-center py-1.5">
                       <span className="text-[10px] text-ink/40">{HARI[d.getUTCDay()]}</span>
-                      <span className={`grid h-6 w-6 place-items-center rounded-full text-xs ${isToday ? 'bg-moss font-semibold text-white' : 'text-ink/70'}`}>{d.getUTCDate()}</span>
+                      <span className={`grid h-6 w-6 place-items-center rounded-full text-xs ${isToday ? 'a-pop bg-moss font-semibold text-white' : 'text-ink/70'}`}>{d.getUTCDate()}</span>
                     </div>
                   );
                 })}
@@ -105,23 +111,29 @@ export default function Timeline({ tasks }: { tasks: T[] }) {
             </div>
 
             {/* Baris tugas */}
-            {rows.map((t) => {
+            {rows.map((t, n) => {
               const { s, e } = span(t);
               const done = t.status === 'done';
               const late = !done && !!t.due && t.due < today;
               return (
-                <div key={t.id} className="relative z-10 grid min-h-12 grid-cols-[var(--lw)_1fr] items-center border-b border-ink/5 last:border-b-0">
+                <div
+                  key={t.id}
+                  className="relative z-10 grid min-h-12 grid-cols-[var(--lw)_1fr] items-center border-b border-ink/5 transition-colors last:border-b-0 hover:bg-ink/[0.03]"
+                >
                   <span
                     title={t.title}
-                    className={`sticky left-0 z-20 flex h-full items-center border-r border-ink/10 bg-card px-3 text-sm ${done ? 'text-ink/40 line-through' : late ? 'text-rose-500' : ''}`}
+                    className={`sticky left-0 z-20 flex h-full items-center border-r border-ink/10 bg-card px-3 text-sm transition-colors ${done ? 'text-ink/40 line-through' : late ? 'text-rose-500' : ''}`}
                   >
                     <span className="truncate">{t.title}</span>
                   </span>
                   <div className="grid items-center py-2" style={{ gridTemplateColumns: cols }}>
                     <div
                       title={`${t.title}: ${fmtStr(t.start || t.due)} – ${fmtStr(t.due || t.start)}`}
-                      className={`h-6 rounded-full shadow-sm ${BAR[t.priority]} ${done ? 'opacity-40' : ''} ${s < 0 ? 'rounded-l-none' : ''} ${e > dim - 1 ? 'rounded-r-none' : ''}`}
-                      style={{ gridColumn: `${Math.max(s, 0) + 1} / ${Math.min(e, dim - 1) + 2}` }}
+                      className={`a-grow h-6 rounded-full shadow-sm transition duration-200 hover:scale-y-125 hover:brightness-110 ${BAR[t.priority]} ${done ? 'opacity-40' : ''} ${s < 0 ? 'rounded-l-none' : ''} ${e > dim - 1 ? 'rounded-r-none' : ''}`}
+                      style={{
+                        gridColumn: `${Math.max(s, 0) + 1} / ${Math.min(e, dim - 1) + 2}`,
+                        animationDelay: `${Math.min(n, 12) * 50}ms`,
+                      }}
                     />
                   </div>
                 </div>

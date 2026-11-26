@@ -1,12 +1,13 @@
 import { google } from 'googleapis';
-import type { Store, User, Workspace, Member, Task, Ev } from '../types';
-// Buat 4 tab di Spreadsheet dengan header baris 1 persis seperti di bawah.
+import type { Store, User, Workspace, Member, Task, Ev, JoinRequest } from '../types';
+// Buat 6 tab di Spreadsheet (tab baru: requests) dengan header baris 1 persis seperti di bawah.
 const cols: Record<string, string[]> = {
   users: ['id', 'name', 'email', 'passwordHash', 'resetToken', 'resetExp'],
-  workspaces: ['id', 'code', 'name', 'type', 'ownerId'],
+  workspaces: ['id', 'code', 'name', 'type', 'ownerId', 'visibility', 'description'], // visibility & description: tambah 2 kolom baru di tab workspaces
   members: ['workspaceId', 'userId', 'role'],
   tasks: ['id', 'workspaceId', 'title', 'status', 'priority', 'due', 'createdBy', 'createdAt', 'assignee', 'start', 'checklist', 'timeSec', 'timerStart', 'repeat', 'reminded'],
   events: ['id', 'workspaceId', 'taskId', 'userId', 'type', 'text', 'data', 'createdAt'],
+  requests: ['id', 'workspaceId', 'userId', 'createdAt'], // tab baru: permintaan gabung grup privat
 };
 const SID = () => process.env.GOOGLE_SHEET_ID!;
 const api = () => google.sheets({ version: 'v4', auth: new google.auth.JWT(process.env.GOOGLE_CLIENT_EMAIL, undefined, (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n'), ['https://www.googleapis.com/auth/spreadsheets']) });
@@ -37,16 +38,23 @@ export const sheetsStore: Store = {
   createUser: (u) => add('users', u), updateUser: (id, p) => upd('users', byId(id), p),
   createWorkspace: (w) => add('workspaces', w),
   workspaceByCode: (c) => find<Workspace>('workspaces', (w) => w.code === c),
+  workspaceById: (id) => find<Workspace>('workspaces', (w) => w.id === id),
+  listPublicWorkspaces: async () => (await all<Workspace>('workspaces')).filter((w) => w.type === 'team' && w.visibility === 'public'),
   listWorkspaces: async (uid) => {
     const ids = (await all<Member>('members')).filter((m) => m.userId === uid).map((m) => m.workspaceId);
     return (await all<Workspace>('workspaces')).filter((w) => ids.includes(w.id));
   },
   updateWorkspace: (id, p) => upd('workspaces', byId(id), p),
-  deleteWorkspace: async (id) => { await del('tasks', (r) => r.workspaceId === id); await del('events', (r) => r.workspaceId === id); await del('members', (r) => r.workspaceId === id); await del('workspaces', byId(id)); },
+  deleteWorkspace: async (id) => { await del('tasks', (r) => r.workspaceId === id); await del('events', (r) => r.workspaceId === id); await del('requests', (r) => r.workspaceId === id); await del('members', (r) => r.workspaceId === id); await del('workspaces', byId(id)); },
   memberRole: async (w, u) => { const m = (await all<Member>('members')).find((m) => m.workspaceId === w && m.userId === u); return m ? m.role || 'member' : null; },
   listMembers: async (w) => (await all<Member>('members')).filter((m) => m.workspaceId === w).map((m) => ({ ...m, role: m.role || 'member' })),
   setRole: (w, u, role) => upd('members', (r) => r.workspaceId === w && r.userId === u, { role }),
   removeMember: (w, u) => del('members', (r) => r.workspaceId === w && r.userId === u),
+  createRequest: (r) => add('requests', r),
+  listRequests: async (w) => (await all<JoinRequest>('requests')).filter((r) => r.workspaceId === w),
+  requestsByUser: async (u) => (await all<JoinRequest>('requests')).filter((r) => r.userId === u),
+  requestById: (id) => find<JoinRequest>('requests', (r) => r.id === id),
+  deleteRequest: (id) => del('requests', byId(id)),
   addMember: (m) => add('members', m),
   addEvent: (e) => add('events', e), deleteEvent: (id) => del('events', byId(id)),
   listEvents: async (w) => (await all<Ev>('events')).filter((e) => e.workspaceId === w),

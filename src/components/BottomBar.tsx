@@ -1,0 +1,414 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { FiHome, FiLayers, FiSearch, FiLogOut, FiUser, FiUsers, FiSettings, FiMoon, FiSun, FiGrid } from 'react-icons/fi';
+import { toast } from '@/lib/toast';
+import CommandPalette, { type Cmd } from './CommandPalette';
+
+type Ws = { id: string; name: string; type: string };
+type Scope = 'all' | 'workspace' | 'account';
+
+/* ====== SESUAIKAN DENGAN PROYEKMU ====== */
+export const HOME_HREF = '/dashboard';
+export const APPS_HREF = '/dashboard/aplikasi';
+export const SETTINGS_HREF = '/dashboard/pengaturan';
+export const LOGOUT_URL = '/api/auth/logout'; // endpoint POST untuk keluar
+const wsHref = (id: string) => `/dashboard/${id}`;
+/* ======================================= */
+
+// Warna avatar (dipilih di halaman pengaturan, tersimpan di perangkat)
+export const AVATARS = ['bg-moss', 'bg-amber-500', 'bg-rose-500', 'bg-sky-500', 'bg-violet-500'];
+export const AVATAR_KEY = 'avatar-color';
+
+const SCOPE_GROUPS: Record<Scope, string[] | null> = {
+  all: null,
+  workspace: ['Ruang kerja'],
+  account: ['Akun', 'Tampilan'],
+};
+
+const PLACEHOLDER: Record<Scope, string> = {
+  all: 'Ketik perintah atau cari…',
+  workspace: 'Cari ruang kerja…',
+  account: 'Pengaturan akun…',
+};
+
+function toggleTheme() {
+  const dark = document.documentElement.classList.toggle('dark');
+  try {
+    localStorage.setItem('theme', dark ? 'dark' : 'light');
+  } catch {}
+}
+
+const CSS = `
+@keyframes dock-in{from{opacity:0;transform:translateY(70px) scale(.94)}to{opacity:1;transform:none}}
+.dock-in{animation:dock-in .9s .1s cubic-bezier(.2,.9,.25,1.1) both}
+
+@keyframes dock-pop{from{opacity:0;transform:translateY(16px) scale(.6)}to{opacity:1;transform:none}}
+.dock-pop{animation:dock-pop .6s cubic-bezier(.34,1.56,.64,1) both}
+
+@keyframes icon-bounce{0%{transform:none}35%{transform:translateY(-8px) scale(1.2)}65%{transform:translateY(1px) scale(.94)}100%{transform:none}}
+.icon-bounce{animation:icon-bounce .55s ease both}
+
+@keyframes fab-ping{0%{transform:scale(1);opacity:.5}70%,100%{transform:scale(1.6);opacity:0}}
+.fab-ping{animation:fab-ping 2.8s ease-out infinite}
+
+@keyframes wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg) scale(1.1)}60%{transform:rotate(10deg) scale(1.1)}}
+.fab:hover .fab-icon{animation:wobble .6s ease-in-out}
+
+@keyframes badge-pop{from{transform:scale(0)}to{transform:scale(1)}}
+.badge-pop{animation:badge-pop .5s .9s cubic-bezier(.34,1.56,.64,1) both}
+
+@keyframes menu-in{from{opacity:0;transform:translateY(12px) scale(.88)}to{opacity:1;transform:none}}
+.menu-in{animation:menu-in .38s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes menu-row{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+.menu-row{animation:menu-row .4s cubic-bezier(.2,.8,.2,1) both}
+
+@media (prefers-reduced-motion:reduce){
+  .dock-in,.dock-pop,.icon-bounce,.fab-ping,.badge-pop,.menu-in,.menu-row,.fab:hover .fab-icon{animation:none!important}
+}
+`;
+
+export default function BottomBar({ name, list, pending = 0 }: { name: string; list: Ws[]; pending?: number }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const [scope, setScope] = useState<Scope>('all');
+  const [hidden, setHidden] = useState(false);
+  const [av, setAv] = useState(0);
+  const [menu, setMenu] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const show = (s: Scope) => {
+    setScope(s);
+    setMenu(false);
+    setOpen(true);
+  };
+
+  const logout = () => {
+    setLeaving(true);
+    fetch(LOGOUT_URL, { method: 'POST' }).then(() => toast.success('Kamu telah keluar.')).catch(() => toast.error('Gagal keluar. Coba lagi.')).finally(() => router.push('/login'));
+  };
+
+  // Menu akun: tutup saat klik di luar, tekan Esc, atau bar tersembunyi
+  useEffect(() => {
+    if (!menu) return;
+    const down = (e: MouseEvent | TouchEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(false);
+    };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('touchstart', down);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('mousedown', down);
+      document.removeEventListener('touchstart', down);
+      document.removeEventListener('keydown', key);
+    };
+  }, [menu]);
+
+  // Warna avatar dari pengaturan
+  useEffect(() => {
+    const read = () => {
+      try {
+        const v = Number(localStorage.getItem(AVATAR_KEY));
+        setAv(v >= 0 && v < AVATARS.length ? v : 0);
+      } catch {}
+    };
+    read();
+    window.addEventListener(AVATAR_KEY, read);
+    window.addEventListener('storage', read);
+    return () => {
+      window.removeEventListener(AVATAR_KEY, read);
+      window.removeEventListener('storage', read);
+    };
+  }, []);
+
+  // Pintasan keyboard: Ctrl/Cmd+K, atau "/" di luar kolom input
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setScope('all');
+        setOpen((o) => !o);
+        return;
+      }
+      const el = e.target as HTMLElement | null;
+      const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+      if (e.key === '/' && !typing && !open) {
+        e.preventDefault();
+        show('all');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  // Sembunyi saat scroll ke bawah, muncul saat scroll ke atas
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y > last + 8 && y > 120) setHidden(true);
+      else if (y < last - 8) setHidden(false);
+      last = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Tutup palet saat pindah halaman
+  useEffect(() => {
+    setOpen(false);
+    setMenu(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (hidden) setMenu(false);
+  }, [hidden]);
+
+  const items = useMemo<Cmd[]>(() => {
+    const all: Cmd[] = [
+      {
+        id: 'nav-home',
+        group: 'Navigasi',
+        label: 'Beranda',
+        sub: 'Ringkasan dashboard',
+        icon: <FiHome />,
+        keywords: 'home dashboard utama',
+        run: () => router.push(HOME_HREF),
+      },
+      ...list.map<Cmd>((w) => ({
+        id: `ws-${w.id}`,
+        group: 'Ruang kerja',
+        label: w.name,
+        sub: w.type === 'team' ? 'Tim' : 'Pribadi',
+        icon: w.type === 'team' ? <FiUsers /> : <FiUser />,
+        keywords: `${w.type} workspace tim folder`,
+        run: () => router.push(wsHref(w.id)),
+      })),
+      {
+        id: 'nav-apps',
+        group: 'Navigasi',
+        label: 'Aplikasi',
+        sub: pending ? `${pending} permintaan gabung menunggu` : 'Semua fitur & jelajah grup',
+        icon: <FiGrid />,
+        keywords: 'aplikasi apps fitur menu jelajah permintaan persetujuan',
+        run: () => router.push(APPS_HREF),
+      },
+      {
+        id: 'theme',
+        group: 'Tampilan',
+        label: 'Ganti tema',
+        sub: 'Terang / gelap',
+        icon: <FiMoon />,
+        keywords: 'dark light mode gelap terang',
+        run: toggleTheme,
+      },
+      {
+        id: 'settings',
+        group: 'Akun',
+        label: 'Pengaturan profil',
+        sub: name,
+        icon: <FiSettings />,
+        keywords: 'profil profile akun nama pengaturan settings',
+        run: () => router.push(SETTINGS_HREF),
+      },
+      {
+        id: 'logout',
+        group: 'Akun',
+        label: 'Keluar',
+        sub: `Masuk sebagai ${name}`,
+        icon: <FiLogOut />,
+        keywords: 'logout signout',
+        run: () => {
+          fetch(LOGOUT_URL, { method: 'POST' }).finally(() => router.push('/login'));
+        },
+      },
+    ];
+    const groups = SCOPE_GROUPS[scope];
+    return groups ? all.filter((c) => groups.includes(c.group)) : all;
+  }, [list, name, router, scope, pending]);
+
+  // Posisi pil aktif: 0 beranda, 1 ruang kerja, 3 aplikasi, 4 akun
+  const inWorkspace = pathname !== HOME_HREF && pathname !== SETTINGS_HREF && pathname !== APPS_HREF && list.some((w) => pathname.includes(w.id));
+  const activeIdx = pathname === HOME_HREF ? 0 : pathname === SETTINGS_HREF ? 4 : pathname === APPS_HREF ? 3 : inWorkspace ? 1 : -1;
+  const pillIdx = menu ? 4 : activeIdx;
+  const initial = name.trim().charAt(0).toUpperCase() || '?';
+
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+
+      <nav
+        aria-label="Navigasi utama"
+        className={`fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] ${hidden ? 'translate-y-[140%]' : ''}`}
+      >
+        <div className="dock-in relative w-full max-w-md rounded-[1.75rem] border border-ink/10 bg-card/80 shadow-[0_16px_48px_-12px] shadow-black/40 backdrop-blur-xl">
+          {/* garis cahaya tipis di tepi atas */}
+          <span aria-hidden className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-moss/60 to-transparent" />
+
+          <div className="relative grid grid-cols-5 items-end px-1.5 pb-1.5 pt-2">
+            {/* pil yang meluncur ke menu aktif */}
+            <span
+              aria-hidden
+              className="pointer-events-none absolute bottom-1.5 top-2 rounded-2xl bg-moss/15 ring-1 ring-moss/25 transition-[left,opacity] duration-500 ease-[cubic-bezier(.34,1.4,.64,1)]"
+              style={{
+                width: 'calc((100% - 0.75rem) / 5)',
+                left: `calc(0.375rem + ${Math.max(pillIdx, 0)} * (100% - 0.75rem) / 5)`,
+                opacity: pillIdx < 0 ? 0 : 1,
+              }}
+            />
+
+            <Item i={0} active={activeIdx === 0} label="Beranda" href={HOME_HREF}>
+              <FiHome size={20} />
+            </Item>
+
+            <Item i={1} active={activeIdx === 1} label="Ruang kerja" badge={list.length} onClick={() => show('workspace')}>
+              <FiLayers size={20} />
+            </Item>
+
+            {/* Tombol tengah: palet perintah */}
+            <div className="dock-pop flex flex-col items-center" style={{ animationDelay: '420ms' }}>
+              <button
+                onClick={() => show('all')}
+                aria-label="Buka pencarian dan perintah"
+                className="fab group relative -mt-8 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-b from-moss to-moss text-white shadow-[0_10px_24px_-6px] shadow-moss/70 ring-4 ring-card transition duration-300 hover:-translate-y-1 hover:shadow-[0_16px_30px_-6px] hover:shadow-moss/80 active:translate-y-0 active:scale-95 focus-visible:outline-none focus-visible:ring-moss/40"
+              >
+                <span aria-hidden className="fab-ping pointer-events-none absolute inset-0 rounded-2xl border-2 border-moss" />
+                <FiSearch size={22} className="fab-icon" />
+              </button>
+              <span className="mt-1 text-[10px] font-medium text-ink/60">Cari</span>
+            </div>
+
+            <Item i={3} active={activeIdx === 3} label="Aplikasi" badge={pending} href={APPS_HREF}>
+              <FiGrid size={20} />
+            </Item>
+
+            <div ref={menuRef} className="relative">
+              {menu && (
+                <div
+                  role="menu"
+                  aria-label="Menu akun"
+                  className="menu-in absolute bottom-full right-0 z-10 mb-4 w-60 origin-bottom-right rounded-2xl border border-ink/10 bg-card p-1.5 shadow-[0_20px_50px_-12px] shadow-black/50"
+                >
+                  <div className="flex items-center gap-3 px-3 py-2.5">
+                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${AVATARS[av]}`}>{initial}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">{name}</span>
+                      <span className="block text-xs text-ink/55">Akun saya</span>
+                    </span>
+                  </div>
+
+                  <div className="my-1 h-px bg-ink/10" />
+
+                  <Link
+                    role="menuitem"
+                    href={SETTINGS_HREF}
+                    onClick={() => setMenu(false)}
+                    style={{ animationDelay: '70ms' }}
+                    className="menu-row group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50"
+                  >
+                    <FiSettings className="transition-transform duration-500 group-hover:rotate-90" />
+                    Pengaturan profil
+                  </Link>
+
+                  <button
+                    role="menuitem"
+                    onClick={toggleTheme}
+                    style={{ animationDelay: '100ms' }}
+                    className="menu-row group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50"
+                  >
+                    <span className="relative grid h-4 w-4 place-items-center">
+                      <FiMoon className="absolute transition-all duration-500 dark:-rotate-90 dark:scale-0 dark:opacity-0" />
+                      <FiSun className="absolute rotate-90 scale-0 opacity-0 transition-all duration-500 dark:rotate-0 dark:scale-100 dark:opacity-100" />
+                    </span>
+                    Ganti tema
+                  </button>
+
+                  <button
+                    role="menuitem"
+                    onClick={logout}
+                    disabled={leaving}
+                    style={{ animationDelay: '130ms' }}
+                    className="menu-row group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-rose-500 transition-colors duration-200 hover:bg-rose-500/10 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+                  >
+                    <FiLogOut className="transition-transform duration-300 group-hover:translate-x-0.5" />
+                    {leaving ? 'Keluar…' : 'Keluar'}
+                  </button>
+
+                  <span aria-hidden className="absolute -bottom-1.5 right-9 h-3 w-3 rotate-45 border-b border-r border-ink/10 bg-card" />
+                </div>
+              )}
+
+              <Item i={4} active={activeIdx === 4 || menu} label="Akun" onClick={() => setMenu((m) => !m)}>
+                <span
+                  className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold text-white ring-2 transition-all duration-300 ${AVATARS[av]} ${activeIdx === 4 || menu ? 'ring-moss/60' : 'ring-transparent group-hover:ring-moss/40'}`}
+                >
+                  {initial}
+                </span>
+              </Item>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <CommandPalette open={open} onClose={() => setOpen(false)} items={items} placeholder={PLACEHOLDER[scope]} />
+    </>
+  );
+}
+
+function Item({
+  i,
+  label,
+  children,
+  active,
+  badge,
+  href,
+  onClick,
+}: {
+  i: number;
+  label: string;
+  children: ReactNode;
+  active?: boolean;
+  badge?: number;
+  href?: string;
+  onClick?: () => void;
+}) {
+  const cls = `dock-pop group relative flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-[10px] transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/60 ${
+    active ? 'font-semibold text-moss' : 'font-medium text-ink/60 hover:bg-moss/10 hover:text-moss'
+  }`;
+  const style = { animationDelay: `${250 + i * 70}ms` };
+
+  const inner = (
+    <>
+      {/* key membuat animasi memantul diulang tiap kali menu menjadi aktif */}
+      <span
+        key={String(!!active)}
+        className={`relative grid h-6 place-items-center transition-transform duration-300 group-hover:-translate-y-0.5 group-active:scale-90 ${active ? 'icon-bounce' : ''}`}
+      >
+        {children}
+        {!!badge && (
+          <span className="badge-pop absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-moss px-1 text-[9px] font-bold leading-none text-white ring-2 ring-card">
+            {badge}
+          </span>
+        )}
+      </span>
+      <span className="truncate">{label}</span>
+    </>
+  );
+
+  return href ? (
+    <Link href={href} className={cls} style={style} aria-current={active ? 'page' : undefined}>
+      {inner}
+    </Link>
+  ) : (
+    <button onClick={onClick} className={cls} style={style}>
+      {inner}
+    </button>
+  );
+}

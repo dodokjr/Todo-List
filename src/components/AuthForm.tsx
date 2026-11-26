@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { toast } from '@/lib/toast';
 import {
   FiArrowLeft, FiCheck, FiCheckCircle, FiAlertCircle, FiEye, FiEyeOff,
   FiKey, FiLock, FiMail, FiUser, FiGrid, FiUsers, FiClock,
@@ -52,7 +53,8 @@ export default function AuthForm({ mode, token, email }: { mode: string; token?:
     const res = await fetch('/api/auth/' + c.api, { method: 'POST', body: JSON.stringify(v) });
     const d = await res.json();
     setBusy(false);
-    if (!res.ok) return setErr(d.error);
+    if (!res.ok) { toast.error(d.error || 'Terjadi kesalahan. Coba lagi.'); return setErr(d.error); }
+    toast.success(c.api === 'forgot' ? 'Permintaan diproses. Cek email kamu.' : c.api === 'reset' ? 'Kata sandi diperbarui. Silakan masuk.' : c.api === 'register' ? 'Akun berhasil dibuat. Selamat datang!' : 'Berhasil masuk.');
     if (c.api === 'forgot') return setMsg(d.dev ? `Mode dev, token kamu: ${d.dev}` : 'Jika email terdaftar, token sudah dikirim. Berlaku 15 menit.');
     r.push(c.api === 'reset' ? '/login' : '/dashboard'); r.refresh();
   }
