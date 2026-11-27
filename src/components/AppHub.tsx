@@ -7,10 +7,12 @@ import { toast } from '@/lib/toast';
 import type { PendingIn, PendingOut } from '@/lib/requests';
 import {
   FiColumns, FiBarChart2, FiCalendar, FiPieChart, FiCompass, FiFolderPlus, FiSearch, FiSettings, FiMoon,
-  FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser,
+  FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser, FiMessageSquare, FiBookOpen,
 } from 'react-icons/fi';
+import { Dot, Status, useTick } from './Presence';
 
 type Ws = { id: string; name: string; type: string };
+type Friend = { userId: string; name: string; online: boolean; lastSeen: string; groups: string[] };
 
 const FIELD = 'w-full rounded-xl border border-ink/15 bg-card px-3.5 py-2.5 text-sm outline-none transition hover:border-moss/50 focus:border-moss focus:ring-4 focus:ring-moss/20';
 const TILE = 'a-rise group flex items-start gap-3 rounded-2xl border border-ink/10 bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-moss/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss active:scale-[0.98]';
@@ -35,6 +37,18 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
   const [wid, setWid] = useState(workspaces[0]?.id ?? '');
   const [busy, setBusy] = useState('');
   const ws = workspaces.find((w) => w.id === wid);
+  const isTeam = ws?.type === 'team';
+
+  // Teman (anggota grup tim yang sama) beserta status online; diperbarui tiap 20 detik
+  const [friends, setFriends] = useState<Friend[] | null>(null);
+  useTick();
+  useEffect(() => {
+    let off = false;
+    const load = () => fetch('/api/friends').then((x) => (x.ok ? x.json() : [])).then((d) => { if (!off) setFriends(d); }).catch(() => { if (!off) setFriends((f) => f ?? []); });
+    load(); const i = setInterval(load, 20000);
+    return () => { off = true; clearInterval(i); };
+  }, []);
+  const onlineN = friends?.filter((f) => f.online).length ?? 0;
   const go = (v: string) => `/dashboard/${wid}${v === 'board' ? '' : `?view=${v}`}`;
 
   // Segarkan berkala selama ada permintaan menunggu
@@ -133,13 +147,43 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
         ) : (
           <>
             <p className="flex items-center gap-1.5 text-xs text-ink/55">{ws?.type === 'team' ? <FiUsers size={13} /> : <FiUser size={13} />}Membuka tampilan untuk “{ws?.name}”</p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <Tile i={0} href={go('board')} icon={<FiColumns size={20} />} title="Papan tugas" desc="Kanban, drag & drop, checklist, timer" />
               <Tile i={1} href={go('timeline')} icon={<FiBarChart2 size={20} />} title="Timeline" desc="Jadwal tugas dari mulai sampai tenggat" />
               <Tile i={2} href={go('calendar')} icon={<FiCalendar size={20} />} title="Kalender" desc="Tenggat per tanggal dalam satu bulan" />
               <Tile i={3} href={go('report')} icon={<FiPieChart size={20} />} title="Laporan" desc="Ringkasan progres dan aktivitas tim" />
+              <Tile i={4} href={go('chat')} disabled={!isTeam} icon={<FiMessageSquare size={20} />} title="Chat grup" desc={isTeam ? 'Ngobrol real-time dengan anggota tim' : 'Khusus grup tim'} />
             </div>
           </>
+        )}
+      </section>
+
+      {/* Teman: status online dan terakhir online */}
+      <section aria-labelledby="ap-friends" className="space-y-3">
+        <div className="flex items-center gap-3">
+          <h2 id="ap-friends" className="font-display text-xl font-semibold">Teman</h2>
+          {friends && friends.length > 0 && <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">{onlineN} online</span>}
+        </div>
+        {friends === null ? (
+          <p className="text-sm text-ink/45">Memuat teman…</p>
+        ) : friends.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-ink/15 p-6 text-center text-sm text-ink/55">Belum ada teman. Gabung atau buat grup tim untuk melihat siapa yang online.</p>
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {friends.map((f) => (
+              <li key={f.userId} className="flex items-center gap-3 rounded-xl border border-ink/10 bg-card p-3 text-sm">
+                <span className="relative shrink-0">
+                  <span aria-hidden className="grid h-10 w-10 place-items-center rounded-full bg-moss/10 font-semibold text-moss">{f.name.trim()[0]?.toUpperCase() ?? '?'}</span>
+                  <Dot online={f.online} className="absolute -bottom-0.5 -right-0.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{f.name}</p>
+                  <p className="truncate text-xs"><Status online={f.online} lastSeen={f.lastSeen} /></p>
+                  <p className="truncate text-[11px] text-ink/40">{f.groups.join(', ')}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
@@ -152,6 +196,7 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
           <Tile i={6} onClick={openPalette} icon={<FiSearch size={20} />} title="Pencarian cepat" desc="Ctrl/⌘ + K untuk cari dan perintah" />
           <Tile i={7} onClick={toggleTheme} icon={<FiMoon size={20} />} title="Ganti tema" desc="Beralih terang dan gelap" />
           <Tile i={8} href="/dashboard/pengaturan" icon={<FiSettings size={20} />} title="Pengaturan profil" desc="Nama dan warna avatar" />
+          <Tile i={9} href="/docs" icon={<FiBookOpen size={20} />} title="Panduan penggunaan" desc="Tutorial langkah demi langkah" />
         </div>
       </section>
     </div>

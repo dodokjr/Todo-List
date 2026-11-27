@@ -1,0 +1,43 @@
+import { NextResponse } from 'next/server';
+import { nanoid } from 'nanoid';
+import { getUid } from '@/lib/auth';
+import { db } from '@/lib/db';
+import { limited } from '@/lib/limit';
+import { myContact, peerOf, dmView, ping } from '@/lib/chat';
+export const dynamic = 'force-dynamic';
+const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
+type P = { params: { contactId: string } };
+
+// Riwayat 100 pesan terakhir
+export async function GET(_: Request, { params }: P) {
+  const me = await getUid(); const c = await myContact(params.contactId, me); if (!c || !me) return err('Dilarang', 403);
+  const [ms, a, b] = await Promise.all([db.listDMs(c.id, 100), db.userById(c.userA), db.userById(c.userB)]);
+  const nm = (id: string) => (id === c.userA ? a : b)?.name || 'Mantan pengguna';
+  return NextResponse.json(ms.map((m) => dmView(m, nm(m.from))));
+}
+// Kirim pesan {text}; terkirim real-time ke kedua pihak
+export async function POST(req: Request, { params }: P) {
+  const me = await getUid(); const c = await myContact(params.contactId, me); if (!c || !me) return err('Dilarang', 403);
+  if (limited(`dm:${me}`, 25, 10000)) return err('Terlalu cepat, tunggu sebentar', 429);
+  const b = await req.json().catch(() => ({})); const text = String(b.text || '').trim().slice(0, 1000);
+  if (!text) return err('Pesan kosong');
+  const m = { id: nanoid(), contactId: c.id, from: me, to: peerOf(c, me), text, createdAt: new Date().toISOString() };
+  await db.addDM(m);
+  const out = dmView(m, (await db.userById(me))?.name || '?');
+  ping(m.to, 'dm+', out); ping(me, 'dm+', out); return NextResponse.json(out);
+}
+// Tandai percakapan sudah dibaca
+export async function PATCH(_: Request, { params }: P) {
+  const me = await getUid(); const c = await myContact(params.contactId, me); if (!c || !me) return err('Dilarang', 403);
+  await db.updateContact(c.id, c.userA === me ? { seenA: new Date().toISOString() } : { seenB: new Date().toISOString() });
+  ping(me, 'seen', { contactId: c.id }); return NextResponse.json({ ok: 1 });
+}
+// Hapus pesan milik sendiri {id}
+export async function DELETE(req: Request, { params }: P) {
+  const me = await getUid(); const c = await myContact(params.contactId, me); if (!c || !me) return err('Dilarang', 403);
+  const { id } = await req.json().catch(() => ({})); const m = await db.dmById(String(id));
+  if (!m || m.contactId !== c.id) return err('Pesan tidak ditemukan', 404);
+  if (m.from !== me) return err('Hanya bisa menghapus pesanmu sendiri', 403);
+  await db.deleteDM(m.id); const d = { contactId: c.id, id: m.id }; ping(m.to, 'dmx+', d); ping(me, 'dmx+', d);
+  return NextResponse.json({ ok: 1 });
+}

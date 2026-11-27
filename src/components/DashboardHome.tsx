@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type MouseEvent as RMouse } from 'react';
 import Link from 'next/link';
 import { toast } from '@/lib/toast';
 import { useRouter } from 'next/navigation';
@@ -15,13 +15,22 @@ type Filter = 'all' | 'personal' | 'team';
 type Busy = null | 'create' | 'join' | string;
 
 const CSS = `
-@keyframes dh-rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes dh-rise{from{opacity:0;transform:translateY(22px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
 .dh-rise{opacity:0;animation:dh-rise .8s cubic-bezier(.2,.8,.2,1) forwards}
 
-@keyframes dh-card{from{opacity:0;transform:translateY(28px) scale(.95)}to{opacity:1;transform:none}}
-.dh-card{opacity:0;animation:dh-card .7s cubic-bezier(.34,1.3,.64,1) forwards}
+/* muncul saat di-scroll (fallback: muncul saat dimuat) */
+.dh-view{opacity:0;animation:dh-rise .8s cubic-bezier(.2,.8,.2,1) forwards}
+@supports (animation-timeline:view()){
+  .dh-view{opacity:1;animation:dh-rise linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
+}
 
-@keyframes dh-float{0%,100%{transform:translate(0,0)}50%{transform:translate(-14px,10px)}}
+@keyframes dh-card{from{opacity:0;transform:translateY(30px) scale(.94);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.dh-card{opacity:0;animation:dh-card .75s cubic-bezier(.34,1.3,.64,1) forwards}
+
+@keyframes dh-word{from{opacity:0;transform:translateY(.5em) rotate(2deg);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+.dh-word{display:inline-block;opacity:0;animation:dh-word .7s cubic-bezier(.2,.8,.2,1) forwards}
+
+@keyframes dh-float{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-18px,14px) scale(1.12)}}
 .dh-float{animation:dh-float 9s ease-in-out infinite}
 
 @keyframes dh-bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-10px) rotate(3deg)}}
@@ -39,9 +48,32 @@ const CSS = `
 @keyframes dh-pop{0%{transform:scale(0) rotate(-30deg)}60%{transform:scale(1.3) rotate(6deg)}100%{transform:none}}
 .dh-pop{animation:dh-pop .45s cubic-bezier(.34,1.56,.64,1) both}
 
+@keyframes dh-shine{to{background-position:-200% 0}}
+.dh-shine{background-size:200% 100%;animation:dh-shine 6s linear infinite}
+
+@keyframes dh-ping{0%{box-shadow:0 0 0 0 rgb(var(--moss,60 110 80)/.55)}100%{box-shadow:0 0 0 8px transparent}}
+.dh-ping{animation:dh-ping 1.8s ease-out infinite}
+
+@keyframes dh-stripes{to{background-position:40px 0}}
+.dh-stripes{background-image:repeating-linear-gradient(135deg,rgb(245 158 11/.08) 0 10px,transparent 10px 20px);background-size:40px 40px;animation:dh-stripes 2.4s linear infinite}
+
+@keyframes dh-skel{to{transform:translateX(100%)}}
+.dh-skel{position:relative;overflow:hidden}
+.dh-skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgb(var(--ink,20 20 20)/.08),transparent);animation:dh-skel 1.4s infinite}
+
+.dh-dots{background-image:radial-gradient(rgb(var(--ink,20 20 20)/.13) 1px,transparent 1px);background-size:20px 20px;mask-image:radial-gradient(ellipse at 80% 0%,#000 10%,transparent 70%);-webkit-mask-image:radial-gradient(ellipse at 80% 0%,#000 10%,transparent 70%)}
+
+/* cahaya mengikuti kursor + miring 3D */
+.dh-spot{position:relative}
+.dh-spot::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(340px circle at var(--mx,50%) var(--my,50%),rgb(var(--moss,60 110 80)/.17),transparent 60%)}
+.dh-spot:hover::after{opacity:1}
+.dh-tilt{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(var(--ty,0px));transition:transform .25s ease-out,box-shadow .3s,border-color .3s;will-change:transform}
+.group:hover .dh-tilt{--ty:-5px}
+
 @media (prefers-reduced-motion:reduce){
-  .dh-rise,.dh-card{opacity:1;animation:none}
-  .dh-float,.dh-bob,.dh-msg,.dh-shake,.dh-spin,.dh-pop{animation:none!important}
+  .dh-rise,.dh-card,.dh-word,.dh-view{opacity:1;animation:none;filter:none}
+  .dh-float,.dh-bob,.dh-msg,.dh-shake,.dh-spin,.dh-pop,.dh-shine,.dh-ping,.dh-stripes,.dh-skel::after{animation:none!important}
+  .dh-tilt{transform:none!important}
 }
 `;
 
@@ -57,6 +89,24 @@ const hash = (s: string) => [...s].reduce((a, c) => a + c.charCodeAt(0), 0);
 const isTeam = (w: Ws) => w.type === 'team';
 // Folder pribadi selalu hijau, folder tim dapat warna dari ID-nya
 const toneOf = (w: Ws) => (isTeam(w) ? TONES[(hash(w.id) % 4) + 1] : TONES[0]);
+
+// Posisi kursor untuk cahaya; tilt hanya bila tilt=true
+const spot = (e: RMouse<HTMLElement>, tilt = false) => {
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  el.style.setProperty('--mx', `${x}px`);
+  el.style.setProperty('--my', `${y}px`);
+  if (tilt) {
+    el.style.setProperty('--ry', `${(x / r.width - 0.5) * 7}deg`);
+    el.style.setProperty('--rx', `${(y / r.height - 0.5) * -7}deg`);
+  }
+};
+const unTilt = (e: RMouse<HTMLElement>) => {
+  e.currentTarget.style.setProperty('--rx', '0deg');
+  e.currentTarget.style.setProperty('--ry', '0deg');
+};
 
 function CountUp({ to }: { to: number }) {
   const [n, setN] = useState(0);
@@ -75,7 +125,7 @@ function CountUp({ to }: { to: number }) {
 }
 
 const field =
-  'min-w-0 flex-1 rounded-xl border border-ink/15 bg-paper px-4 py-3 text-sm outline-none transition duration-200 placeholder:text-ink/40 hover:border-moss/50 focus:border-moss focus:ring-4 focus:ring-moss/20';
+  'min-w-0 flex-1 rounded-xl border border-ink/15 bg-paper/80 px-4 py-3 text-sm outline-none transition duration-200 placeholder:text-ink/40 hover:border-moss/50 focus:border-moss focus:bg-paper focus:ring-4 focus:ring-moss/20';
 
 function FormCard({
   icon, title, desc, tone, delay, children,
@@ -84,7 +134,8 @@ function FormCard({
 }) {
   return (
     <section
-      className="dh-rise group relative overflow-hidden rounded-3xl border border-ink/10 bg-card p-5 shadow-[0_10px_30px_-14px] shadow-black/30 transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_20px_44px_-18px] md:p-6"
+      onMouseMove={spot}
+      className="dh-rise dh-spot group relative overflow-hidden rounded-3xl border border-ink/10 bg-card/90 p-5 shadow-[0_10px_30px_-14px] shadow-black/30 backdrop-blur transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-20px] md:p-6"
       style={{ animationDelay: `${delay}ms` }}
     >
       <span aria-hidden className={`absolute inset-x-0 top-0 h-1 origin-left scale-x-0 transition-transform duration-500 group-focus-within:scale-x-100 group-hover:scale-x-100 ${tone.bar}`} />
@@ -95,7 +146,7 @@ function FormCard({
           <p className="mt-0.5 text-sm text-ink/60">{desc}</p>
         </div>
       </div>
-      <div className="mt-5">{children}</div>
+      <div className="relative z-10 mt-5">{children}</div>
     </section>
   );
 }
@@ -107,10 +158,13 @@ function Submit({ busy, label, icon, tone }: { busy: boolean; label: string; ico
       type="submit"
       disabled={busy}
       aria-label={label}
-      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-[0_8px_20px_-8px] transition duration-300 hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 active:scale-95 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-4 ${bg}`}
+      className={`group/btn relative inline-flex shrink-0 items-center justify-center gap-2 overflow-hidden rounded-xl px-4 py-3 text-sm font-medium text-white shadow-[0_8px_20px_-8px] transition duration-300 hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 active:scale-95 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-4 ${bg}`}
     >
-      {busy ? <span className="dh-spin h-4 w-4 rounded-full border-2 border-white/40 border-t-white" /> : icon}
-      <span className="hidden sm:inline">{label}</span>
+      <span aria-hidden className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover/btn:translate-x-full" />
+      <span className="relative flex items-center gap-2">
+        {busy ? <span className="dh-spin h-4 w-4 rounded-full border-2 border-white/40 border-t-white" /> : icon}
+        <span className="hidden sm:inline">{label}</span>
+      </span>
     </button>
   );
 }
@@ -219,6 +273,7 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
     ['personal', 'Pribadi', personal],
     ['team', 'Tim', teams],
   ];
+  const chipIdx = chips.findIndex(([f]) => f === filter);
 
   const openPalette = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
 
@@ -271,22 +326,36 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
     send('join', { code: code.trim() });
   };
 
+  const greetWords = [...greet.split(' ').map((w) => w), `${first}.`];
+
   return (
     <div className="space-y-8">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
       {/* Sapaan */}
-      <header className="dh-rise relative overflow-hidden rounded-3xl border border-ink/10 bg-card p-6 shadow-[0_10px_30px_-14px] shadow-black/30 md:p-8">
-        <div aria-hidden className="dh-float pointer-events-none absolute -right-10 -top-12 h-52 w-52 rounded-full bg-moss/20 blur-3xl" />
-        <div aria-hidden className="dh-float pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-accent/20 blur-3xl [animation-delay:-4s]" />
+      <header className="dh-rise relative isolate overflow-hidden rounded-[2rem] border border-ink/10 bg-card p-6 shadow-[0_14px_40px_-18px] shadow-black/30 md:p-8">
+        <div aria-hidden className="dh-dots absolute inset-0 -z-10" />
+        <div aria-hidden className="dh-float pointer-events-none absolute -right-10 -top-12 -z-10 h-60 w-60 rounded-full bg-moss/25 blur-3xl" />
+        <div aria-hidden className="dh-float pointer-events-none absolute -bottom-16 left-1/3 -z-10 h-44 w-44 rounded-full bg-accent/30 blur-3xl [animation-delay:-4s]" />
+        <div aria-hidden className="dh-float pointer-events-none absolute -bottom-10 -left-10 -z-10 h-40 w-40 rounded-full bg-sky-500/15 blur-3xl [animation-delay:-7s]" />
 
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div className="min-w-0">
-            <p className="h-5 font-mono text-sm capitalize text-moss">{today && `/ ${today}`}</p>
-            <h1 className="mt-1 font-display text-4xl font-semibold leading-[1.05] tracking-tight md:text-5xl">
-              {greet}, <em className="text-moss">{first}</em>.
+            <p className="inline-flex h-7 items-center gap-2 rounded-full border border-ink/10 bg-paper/70 px-3 text-sm capitalize text-ink/70 backdrop-blur">
+              <span className="dh-ping h-2 w-2 rounded-full bg-moss" />
+              {today || '\u00A0'}
+            </p>
+            <h1 key={greet} className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tight md:text-5xl">
+              {greetWords.map((w, i) => {
+                const last = i === greetWords.length - 1;
+                return (
+                  <span key={i} className="dh-word mr-[0.25em]" style={{ animationDelay: `${120 + i * 110}ms` }}>
+                    {last ? <em className="dh-shine bg-gradient-to-r from-moss via-accent to-moss bg-clip-text pr-1 text-transparent">{w}</em> : w}
+                  </span>
+                );
+              })}
             </h1>
-            <p className="mt-3 max-w-md text-ink/65">
+            <p className="dh-rise mt-3 max-w-md text-ink/65" style={{ animationDelay: '500ms' }}>
               {folders.length > 0 ? 'Pilih folder untuk mulai bekerja, atau buat dan gabung folder baru.' : 'Buat folder pertamamu, atau gabung lewat ID tim.'}
             </p>
           </div>
@@ -294,12 +363,17 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
           <dl className="flex gap-3">
             {(
               [
-                ['Folder', folders.length],
-                ['Tim', teams],
-                ['Pribadi', personal],
-              ] as [string, number][]
-            ).map(([label, n]) => (
-              <div key={label} className="min-w-[4.5rem] rounded-2xl bg-moss/[0.07] px-4 py-2.5 ring-1 ring-moss/10">
+                ['Folder', folders.length, FiFolder],
+                ['Tim', teams, FiUsers],
+                ['Pribadi', personal, FiUser],
+              ] as [string, number, typeof FiFolder][]
+            ).map(([label, n, I], i) => (
+              <div
+                key={label}
+                className="dh-card group min-w-[4.75rem] rounded-2xl bg-paper/70 px-4 py-2.5 ring-1 ring-moss/15 backdrop-blur transition duration-300 hover:-translate-y-1 hover:bg-moss/10 hover:ring-moss/40"
+                style={{ animationDelay: `${300 + i * 90}ms` }}
+              >
+                <I size={14} className="mb-1 text-moss/70 transition duration-300 group-hover:-rotate-12 group-hover:scale-125" />
                 <dd className="font-display text-2xl font-semibold text-moss">
                   <CountUp to={n} />
                 </dd>
@@ -388,11 +462,11 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
 
       {/* Permintaan gabung yang menunggu persetujuan admin */}
       {requests.length > 0 && (
-        <section aria-label="Permintaan bergabung" className="dh-rise space-y-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
-          <h2 className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-300"><FiClock size={16} />Menunggu persetujuan admin <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs">{requests.length}</span></h2>
+        <section aria-label="Permintaan bergabung" className="dh-rise dh-stripes space-y-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-300"><FiClock size={16} className="dh-spin [animation-duration:6s]" />Menunggu persetujuan admin <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs">{requests.length}</span></h2>
           <ul className="space-y-2">
             {requests.map((r) => (
-              <li key={r.id} className="dh-msg flex items-center gap-3 rounded-xl bg-card px-3.5 py-2.5 text-sm ring-1 ring-ink/10">
+              <li key={r.id} className="dh-msg flex items-center gap-3 rounded-xl bg-card px-3.5 py-2.5 text-sm ring-1 ring-ink/10 transition hover:ring-amber-500/40">
                 <FiLock className="shrink-0 text-amber-500" size={15} />
                 <span className="min-w-0 flex-1 truncate font-medium">{r.wsName}</span>
                 <button type="button" disabled={cancelling === r.id} onClick={() => cancelReq(r)} className="rounded-lg px-2.5 py-1.5 text-xs text-ink/60 transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-95 disabled:opacity-50">Batalkan</button>
@@ -402,11 +476,11 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
         </section>
       )}
 
-      {/* Alat: cari + filter */}
+      {/* Alat: cari + filter (menempel di atas saat scroll) */}
       {folders.length > 0 && (
-        <div className="dh-rise flex flex-wrap items-center gap-3" style={{ animationDelay: '260ms' }}>
+        <div className="dh-rise sticky top-3 z-20 flex flex-wrap items-center gap-3 rounded-3xl border border-ink/10 bg-paper/70 p-2.5 shadow-[0_10px_30px_-16px] shadow-black/30 backdrop-blur-xl" style={{ animationDelay: '260ms' }}>
           <label className="group relative min-w-[14rem] flex-1">
-            <FiSearch className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/40 transition-colors group-focus-within:text-moss" />
+            <FiSearch className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/40 transition duration-300 group-focus-within:scale-110 group-focus-within:text-moss" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -419,14 +493,19 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Hapus pencarian"
-                className="absolute right-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-ink/50 transition hover:bg-moss/10 hover:text-moss"
+                className="dh-pop absolute right-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-ink/50 transition hover:bg-moss/10 hover:text-moss"
               >
                 <FiX size={14} />
               </button>
             )}
           </label>
 
-          <div role="tablist" aria-label="Filter folder" className="flex gap-1.5 rounded-2xl bg-moss/[0.07] p-1 ring-1 ring-moss/10">
+          <div role="tablist" aria-label="Filter folder" className="relative grid grid-cols-3 gap-1 rounded-2xl bg-moss/[0.07] p-1 ring-1 ring-moss/10">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-moss shadow-md shadow-moss/40 transition-transform duration-500 ease-[cubic-bezier(.34,1.4,.64,1)]"
+              style={{ transform: `translateX(${chipIdx * 100}%)` }}
+            />
             {chips.map(([f, label, n]) => {
               const on = filter === f;
               return (
@@ -435,12 +514,12 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
                   role="tab"
                   aria-selected={on}
                   onClick={() => setFilter(f)}
-                  className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-all duration-300 active:scale-95 ${
-                    on ? 'bg-moss text-white shadow-md shadow-moss/40' : 'text-ink/65 hover:bg-moss/10 hover:text-moss'
+                  className={`relative z-10 flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors duration-300 active:scale-95 ${
+                    on ? 'text-white' : 'text-ink/65 hover:text-moss'
                   }`}
                 >
                   {label}
-                  <span className={`rounded-full px-1.5 font-mono text-[11px] ${on ? 'bg-white/25' : 'bg-moss/10 text-moss'}`}>{n}</span>
+                  <span className={`rounded-full px-1.5 font-mono text-[11px] transition-colors ${on ? 'bg-white/25' : 'bg-moss/10 text-moss'}`}>{n}</span>
                 </button>
               );
             })}
@@ -489,23 +568,26 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
             const t = toneOf(w);
             return (
               <li key={w.id} className="dh-card" style={{ animationDelay: `${Math.min(i, 12) * 60}ms` }}>
-                <div className="group relative block pt-4">
+                <div className="group relative block pt-4" onMouseMove={(e) => spot(e, true)} onMouseLeave={unTilt}>
                   {/* kertas yang mengintip saat di-hover */}
                   <span
                     aria-hidden
-                    className="absolute inset-x-6 top-2 h-8 -rotate-1 rounded-lg border border-ink/10 bg-paper transition-transform duration-300 group-hover:-translate-y-2 group-hover:rotate-1"
+                    className="absolute inset-x-6 top-2 h-8 -rotate-1 rounded-lg border border-ink/10 bg-paper transition-transform duration-300 group-hover:-translate-y-2 group-hover:rotate-2"
                   />
                   {/* tab folder */}
-                  <span aria-hidden className={`absolute left-5 top-0 h-5 w-20 rounded-t-xl ${t.bar} transition-transform duration-300 group-hover:-translate-y-1`} />
+                  <span aria-hidden className={`absolute left-5 top-0 h-5 w-20 rounded-t-xl ${t.bar} transition-transform duration-300 group-hover:-translate-y-1.5`} />
 
                   <div
-                    className={`relative rounded-3xl border border-ink/10 bg-card p-5 shadow-[0_10px_30px_-14px] shadow-black/30 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_22px_44px_-18px] group-focus-within:ring-4 group-focus-within:ring-moss/30 ${t.glow} ${t.ring}`}
+                    className={`dh-tilt dh-spot relative overflow-hidden rounded-3xl border border-ink/10 bg-card p-5 shadow-[0_10px_30px_-14px] shadow-black/30 group-hover:shadow-[0_26px_50px_-18px] group-focus-within:ring-4 group-focus-within:ring-moss/30 ${t.glow} ${t.ring}`}
                   >
+                    {/* garis warna menyapu di bawah kartu */}
+                    <span aria-hidden className={`absolute inset-x-0 bottom-0 h-1 origin-left scale-x-0 transition-transform duration-500 group-hover:scale-x-100 ${t.bar}`} />
+
                     <div className="flex items-start">
                       <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${t.soft} ${t.text} transition duration-300 group-hover:-rotate-6 group-hover:scale-110`}>
                         <FiFolder size={22} />
                       </span>
-                      <FiArrowUpRight className="ml-auto text-ink/30 transition duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-moss" size={20} />
+                      <FiArrowUpRight className="ml-auto text-ink/30 transition duration-300 group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:scale-125 group-hover:text-moss" size={20} />
                     </div>
 
                     <h3 className="mt-5 truncate font-display text-xl font-semibold">
@@ -560,7 +642,7 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
                 onClick={focusCreate}
                 className="group mt-4 flex h-[calc(100%-1rem)] min-h-[10.5rem] w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-ink/20 text-ink/55 transition duration-300 hover:-translate-y-1 hover:border-moss/60 hover:bg-moss/[0.06] hover:text-moss active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-moss/30"
               >
-                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-moss/10 text-moss transition duration-500 group-hover:rotate-90 group-hover:scale-110">
+                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-moss/10 text-moss transition duration-500 group-hover:rotate-90 group-hover:scale-110 group-hover:bg-moss group-hover:text-white">
                   <FiPlus size={22} />
                 </span>
                 <span className="font-display text-lg font-semibold">Folder baru</span>
@@ -571,7 +653,7 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
       )}
 
       {/* Jelajahi grup publik */}
-      <section aria-labelledby="jelajah" className="dh-rise space-y-4" style={{ animationDelay: '320ms' }}>
+      <section aria-labelledby="jelajah" className="dh-view space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <span className="dh-bob grid h-11 w-11 place-items-center rounded-2xl bg-sky-500/10 text-sky-500"><FiCompass size={22} /></span>
           <div className="min-w-0 flex-1">
@@ -590,7 +672,7 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
 
         {pub === null ? (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
-            {[0, 1, 2].map((i) => <li key={i} className="h-36 animate-pulse rounded-3xl border border-ink/10 bg-ink/5" style={{ animationDelay: `${i * 120}ms` }} />)}
+            {[0, 1, 2].map((i) => <li key={i} className="dh-skel h-36 rounded-3xl border border-ink/10 bg-ink/5" style={{ animationDelay: `${i * 120}ms` }} />)}
           </ul>
         ) : pub.length === 0 ? (
           <div className="dh-msg flex flex-col items-center rounded-3xl border border-dashed border-ink/20 px-6 py-10 text-center">
@@ -605,25 +687,34 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
               const joining = busy === 'pub-' + g.id;
               return (
                 <li key={g.id} className="dh-card" style={{ animationDelay: `${Math.min(i, 12) * 60}ms` }}>
-                  <div className={`group relative flex h-full flex-col overflow-hidden rounded-3xl border border-ink/10 bg-card p-5 shadow-[0_10px_30px_-14px] shadow-black/30 transition duration-300 hover:-translate-y-1 hover:shadow-[0_22px_44px_-18px] ${t.glow} ${t.ring}`}>
-                    <span aria-hidden className={`absolute inset-x-0 top-0 h-1 origin-left scale-x-0 transition-transform duration-500 group-hover:scale-x-100 ${t.bar}`} />
-                    <div className="flex items-start gap-3">
-                      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${t.soft} ${t.text} transition duration-300 group-hover:-rotate-6 group-hover:scale-110`}><FiGlobe size={20} /></span>
-                      <div className="min-w-0">
-                        <h3 className="truncate font-display text-lg font-semibold">{g.name}</h3>
-                        <p className="flex items-center gap-1.5 text-xs text-ink/55"><FiUsers size={12} />{g.members} anggota</p>
+                  <div
+                    onMouseMove={(e) => spot(e, true)}
+                    onMouseLeave={unTilt}
+                    className="group h-full"
+                  >
+                    <div className={`dh-tilt dh-spot relative flex h-full flex-col overflow-hidden rounded-3xl border border-ink/10 bg-card p-5 shadow-[0_10px_30px_-14px] shadow-black/30 group-hover:shadow-[0_24px_48px_-18px] ${t.glow} ${t.ring}`}>
+                      <span aria-hidden className={`absolute inset-x-0 top-0 h-1 origin-left scale-x-0 transition-transform duration-500 group-hover:scale-x-100 ${t.bar}`} />
+                      <div className="flex items-start gap-3">
+                        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${t.soft} ${t.text} transition duration-300 group-hover:-rotate-6 group-hover:scale-110`}><FiGlobe size={20} /></span>
+                        <div className="min-w-0">
+                          <h3 className="truncate font-display text-lg font-semibold">{g.name}</h3>
+                          <p className="flex items-center gap-1.5 text-xs text-ink/55"><FiUsers size={12} />{g.members} anggota</p>
+                        </div>
                       </div>
+                      <p className="mt-3 line-clamp-2 flex-1 text-sm text-ink/60">{g.description || 'Belum ada deskripsi.'}</p>
+                      <button
+                        type="button"
+                        disabled={!!busy}
+                        onClick={() => send('pub-' + g.id, { joinId: g.id })}
+                        className={`group/btn relative z-10 mt-4 inline-flex items-center justify-center gap-2 overflow-hidden rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-[0_8px_20px_-8px] transition duration-300 hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 active:scale-95 disabled:cursor-wait disabled:opacity-70 ${t.bar} ${t.glow.replace('group-hover:', '')}`}
+                      >
+                        <span aria-hidden className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover/btn:translate-x-full" />
+                        <span className="relative flex items-center gap-2">
+                          {joining ? <span className="dh-spin h-4 w-4 rounded-full border-2 border-white/40 border-t-white" /> : <FiLogIn size={16} />}
+                          {joining ? 'Bergabung…' : 'Gabung grup'}
+                        </span>
+                      </button>
                     </div>
-                    <p className="mt-3 line-clamp-2 flex-1 text-sm text-ink/60">{g.description || 'Belum ada deskripsi.'}</p>
-                    <button
-                      type="button"
-                      disabled={!!busy}
-                      onClick={() => send('pub-' + g.id, { joinId: g.id })}
-                      className={`mt-4 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-[0_8px_20px_-8px] transition duration-300 hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 active:scale-95 disabled:cursor-wait disabled:opacity-70 ${t.bar} ${t.glow.replace('group-hover:', '')}`}
-                    >
-                      {joining ? <span className="dh-spin h-4 w-4 rounded-full border-2 border-white/40 border-t-white" /> : <FiLogIn size={16} />}
-                      {joining ? 'Bergabung…' : 'Gabung grup'}
-                    </button>
                   </div>
                 </li>
               );

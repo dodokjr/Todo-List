@@ -1,13 +1,17 @@
 import { google } from 'googleapis';
-import type { Store, User, Workspace, Member, Task, Ev, JoinRequest } from '../types';
-// Buat 6 tab di Spreadsheet (tab baru: requests) dengan header baris 1 persis seperti di bawah.
+import type { Store, User, Workspace, Member, Task, Ev, JoinRequest, Message, Contact, DM, Alert } from '../types';
+// Buat 10 tab di Spreadsheet (tab baru: requests, messages, contacts, dms, alerts; kolom baru users: lastSeen) dengan header baris 1 persis seperti di bawah.
 const cols: Record<string, string[]> = {
-  users: ['id', 'name', 'email', 'passwordHash', 'resetToken', 'resetExp'],
+  users: ['id', 'name', 'email', 'passwordHash', 'resetToken', 'resetExp', 'lastSeen'], // lastSeen: tambah header baru di kolom G tab users
   workspaces: ['id', 'code', 'name', 'type', 'ownerId', 'visibility', 'description'], // visibility & description: tambah 2 kolom baru di tab workspaces
   members: ['workspaceId', 'userId', 'role'],
   tasks: ['id', 'workspaceId', 'title', 'status', 'priority', 'due', 'createdBy', 'createdAt', 'assignee', 'start', 'checklist', 'timeSec', 'timerStart', 'repeat', 'reminded'],
   events: ['id', 'workspaceId', 'taskId', 'userId', 'type', 'text', 'data', 'createdAt'],
+  messages: ['id', 'workspaceId', 'userId', 'text', 'createdAt'], // tab baru: chat grup
   requests: ['id', 'workspaceId', 'userId', 'createdAt'], // tab baru: permintaan gabung grup privat
+  contacts: ['id', 'userA', 'userB', 'status', 'createdAt', 'seenA', 'seenB'], // tab baru: teman (tambah lewat ID pengguna)
+  dms: ['id', 'contactId', 'from', 'to', 'text', 'createdAt'], // tab baru: chat pribadi
+  alerts: ['id', 'kind', 'title', 'message', 'target', 'daily', 'createdAt', 'expiresAt'], // tab baru: alert dari developer
 };
 const SID = () => process.env.GOOGLE_SHEET_ID!;
 const api = () => google.sheets({ version: 'v4', auth: new google.auth.JWT(process.env.GOOGLE_CLIENT_EMAIL, undefined, (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n'), ['https://www.googleapis.com/auth/spreadsheets']) });
@@ -45,11 +49,15 @@ export const sheetsStore: Store = {
     return (await all<Workspace>('workspaces')).filter((w) => ids.includes(w.id));
   },
   updateWorkspace: (id, p) => upd('workspaces', byId(id), p),
-  deleteWorkspace: async (id) => { await del('tasks', (r) => r.workspaceId === id); await del('events', (r) => r.workspaceId === id); await del('requests', (r) => r.workspaceId === id); await del('members', (r) => r.workspaceId === id); await del('workspaces', byId(id)); },
+  deleteWorkspace: async (id) => { await del('tasks', (r) => r.workspaceId === id); await del('events', (r) => r.workspaceId === id); await del('requests', (r) => r.workspaceId === id); await del('messages', (r) => r.workspaceId === id); await del('members', (r) => r.workspaceId === id); await del('workspaces', byId(id)); },
   memberRole: async (w, u) => { const m = (await all<Member>('members')).find((m) => m.workspaceId === w && m.userId === u); return m ? m.role || 'member' : null; },
   listMembers: async (w) => (await all<Member>('members')).filter((m) => m.workspaceId === w).map((m) => ({ ...m, role: m.role || 'member' })),
   setRole: (w, u, role) => upd('members', (r) => r.workspaceId === w && r.userId === u, { role }),
   removeMember: (w, u) => del('members', (r) => r.workspaceId === w && r.userId === u),
+  addMessage: (m) => add('messages', m),
+  listMessages: async (w, limit = 100) => (await all<Message>('messages')).filter((m) => m.workspaceId === w).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-limit),
+  messageById: (id) => find<Message>('messages', (m) => m.id === id),
+  deleteMessage: (id) => del('messages', byId(id)),
   createRequest: (r) => add('requests', r),
   listRequests: async (w) => (await all<JoinRequest>('requests')).filter((r) => r.workspaceId === w),
   requestsByUser: async (u) => (await all<JoinRequest>('requests')).filter((r) => r.userId === u),
@@ -59,6 +67,16 @@ export const sheetsStore: Store = {
   addEvent: (e) => add('events', e), deleteEvent: (id) => del('events', byId(id)),
   listEvents: async (w) => (await all<Ev>('events')).filter((e) => e.workspaceId === w),
   dueTasks: async (up) => (await all<Task>('tasks')).filter((t) => t.due && t.due <= up && t.status !== 'done' && t.reminded !== '1'),
+  listUsers: () => all<User>('users'), deleteUser: (id) => del('users', byId(id)),
+  listAllWorkspaces: () => all<Workspace>('workspaces'), listAllMembers: () => all<Member>('members'), listAllTasks: () => all<Task>('tasks'), listAllMessages: () => all<Message>('messages'),
+  addAlert: (a) => add('alerts', a), listAlerts: async () => (await all<Alert>('alerts')).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), deleteAlert: (id) => del('alerts', byId(id)),
+  createContact: (c) => add('contacts', c), contactById: (id) => find<Contact>('contacts', (c) => c.id === id),
+  contactsOf: async (u) => (await all<Contact>('contacts')).filter((c) => c.userA === u || c.userB === u),
+  contactBetween: (a, b) => find<Contact>('contacts', (c) => (c.userA === a && c.userB === b) || (c.userA === b && c.userB === a)),
+  updateContact: (id, p) => upd('contacts', byId(id), p), deleteContact: (id) => del('contacts', byId(id)),
+  addDM: (m) => add('dms', m), listDMs: async (cid, limit = 100) => (await all<DM>('dms')).filter((m) => m.contactId === cid).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-limit),
+  dmsOf: async (u) => (await all<DM>('dms')).filter((m) => m.from === u || m.to === u).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+  dmById: (id) => find<DM>('dms', (m) => m.id === id), deleteDM: (id) => del('dms', byId(id)), deleteDMsOf: (cid) => del('dms', (r) => r.contactId === cid),
   isMember: async (w, u) => (await all<Member>('members')).some((m) => m.workspaceId === w && m.userId === u),
   listTasks: async (w) => (await all<Task>('tasks')).filter((t) => t.workspaceId === w),
   taskById: (id) => find<Task>('tasks', (t) => t.id === id),

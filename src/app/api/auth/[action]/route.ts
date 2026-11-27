@@ -8,6 +8,7 @@ import { setSession } from '@/lib/auth';
 import { mkWs } from '@/lib/ws';
 import { sendReset } from '@/lib/mail';
 import { limited } from '@/lib/limit';
+import { checkDev, setDevSession } from '@/lib/dev';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 export async function POST(req: Request, { params }: { params: { action: string } }) {
   const b = await req.json().catch(() => ({}));
@@ -23,6 +24,8 @@ export async function POST(req: Request, { params }: { params: { action: string 
       await mkWs(id, 'Folder Pribadi', 'personal'); await setSession(id); return NextResponse.json({ ok: 1 });
     }
     case 'login': {
+      // Developer: email/username + password dari .env (DEV_USERNAME / DEV_PASSWORD) masuk ke dashboard developer
+      if (checkDev(String(b.email || '').trim(), pw)) { await setDevSession(); return NextResponse.json({ ok: 1, dev: 1 }); }
       const u = await db.userByEmail(email);
       if (!u || !(await bcrypt.compare(pw, u.passwordHash))) return err('Email atau password salah', 401);
       await setSession(u.id); return NextResponse.json({ ok: 1 });

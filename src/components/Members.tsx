@@ -1,15 +1,17 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { toast } from '@/lib/toast';
+import { Dot, Status, useTick } from './Presence';
 import { FiShield, FiUser, FiUserX, FiLogOut, FiCheck, FiX, FiInbox } from 'react-icons/fi';
 
-export type M = { userId: string; name: string; email: string; role: string };
+export type M = { userId: string; name: string; email: string; role: string; online?: boolean; lastSeen?: string };
 
 type Req = { id: string; userId: string; name: string; email: string; createdAt: string };
 
 type Ask = { title: string; text: string; ok: string; run: () => Promise<boolean> };
 
 export default function Members({ wid, me, isAdmin, ms, onGone }: { wid: string; me: string; isAdmin: boolean; ms: M[]; onGone: () => void }) {
+  useTick();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -66,7 +68,7 @@ export default function Members({ wid, me, isAdmin, ms, onGone }: { wid: string;
     return () => document.removeEventListener('keydown', h);
   }, [ask]);
 
-  const sorted = [...ms].sort((a, b) => Number(b.role === 'admin') - Number(a.role === 'admin'));
+  const sorted = [...ms].sort((a, b) => Number(!!b.online) - Number(!!a.online) || Number(b.role === 'admin') - Number(a.role === 'admin'));
   const iconBtn = 'flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs transition active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50';
 
   return (
@@ -110,11 +112,14 @@ export default function Members({ wid, me, isAdmin, ms, onGone }: { wid: string;
                 style={{ animationDelay: `${Math.min(n, 8) * 45}ms` }}
                 className="a-rise flex items-center gap-3 rounded-xl bg-card p-2.5 text-sm ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:shadow-md"
               >
-                <span
-                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-semibold transition-colors duration-300 ${admin ? 'bg-moss text-white' : 'bg-moss/10 text-moss'}`}
-                  aria-hidden
-                >
-                  {m.name.trim()[0]?.toUpperCase() ?? '?'}
+                <span className="relative shrink-0">
+                  <span
+                    className={`grid h-10 w-10 place-items-center rounded-full text-sm font-semibold transition-colors duration-300 ${admin ? 'bg-moss text-white' : 'bg-moss/10 text-moss'}`}
+                    aria-hidden
+                  >
+                    {m.name.trim()[0]?.toUpperCase() ?? '?'}
+                  </span>
+                  <Dot online={self || m.online} className="absolute -bottom-0.5 -right-0.5" />
                 </span>
 
                 <div className="min-w-0 flex-1">
@@ -127,6 +132,8 @@ export default function Members({ wid, me, isAdmin, ms, onGone }: { wid: string;
                       {admin ? <FiShield size={12} /> : <FiUser size={12} />}
                     </span>
                     {admin ? 'Admin' : 'Anggota'}
+                    <span aria-hidden className="text-ink/25">·</span>
+                    <Status online={self || m.online} lastSeen={m.lastSeen} className="truncate" />
                   </p>
                 </div>
 

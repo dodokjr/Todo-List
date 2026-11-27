@@ -2,12 +2,13 @@ import { NextResponse } from 'next/server';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { emit } from '@/lib/bus';
+import { isOnline, lastSeenOf } from '@/lib/presence';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 type P = { params: { id: string } };
 export async function GET(_: Request, { params }: P) {
   const u = await getUid(); if (!u || !(await db.isMember(params.id, u))) return err('Dilarang', 403);
   const ms = await db.listMembers(params.id);
-  const out = await Promise.all(ms.map(async (m) => { const x = await db.userById(m.userId); return { userId: m.userId, name: x?.name || '?', email: x?.email || '', role: m.role }; }));
+  const out = await Promise.all(ms.map(async (m) => { const x = await db.userById(m.userId); return { userId: m.userId, name: x?.name || '?', email: x?.email || '', role: m.role, online: isOnline(m.userId), lastSeen: lastSeenOf(m.userId, x?.lastSeen) }; }));
   return NextResponse.json(out);
 }
 // Admin: ubah role anggota

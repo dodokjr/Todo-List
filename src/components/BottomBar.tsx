@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FiHome, FiLayers, FiSearch, FiLogOut, FiUser, FiUsers, FiSettings, FiMoon, FiSun, FiGrid } from 'react-icons/fi';
+import { FiHome, FiLayers, FiSearch, FiLogOut, FiUser, FiUsers, FiSettings, FiMoon, FiSun, FiGrid, FiMessageCircle } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
 import CommandPalette, { type Cmd } from './CommandPalette';
+import { INBOX_EVENT } from './PresenceBeacon';
 
 type Ws = { id: string; name: string; type: string };
 type Scope = 'all' | 'workspace' | 'account';
@@ -14,6 +15,7 @@ type Scope = 'all' | 'workspace' | 'account';
 export const HOME_HREF = '/dashboard';
 export const APPS_HREF = '/dashboard/aplikasi';
 export const SETTINGS_HREF = '/dashboard/pengaturan';
+export const CHAT_HREF = '/dashboard/chat';
 export const LOGOUT_URL = '/api/auth/logout'; // endpoint POST untuk keluar
 const wsHref = (id: string) => `/dashboard/${id}`;
 /* ======================================= */
@@ -70,7 +72,7 @@ const CSS = `
 }
 `;
 
-export default function BottomBar({ name, list, pending = 0 }: { name: string; list: Ws[]; pending?: number }) {
+export default function BottomBar({ name, list, pending = 0, uid = '' }: { name: string; list: Ws[]; pending?: number; uid?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -80,6 +82,26 @@ export default function BottomBar({ name, list, pending = 0 }: { name: string; l
   const [menu, setMenu] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [chat, setChat] = useState(0); // pesan belum dibaca + permintaan teman masuk
+
+  // Lencana Chat: ambil angka dari server, perbarui saat ada kejadian real-time, dan beri toast bila tidak sedang di halaman chat
+  useEffect(() => {
+    let off = false; let t: any;
+    const pull = () => fetch('/api/chat/summary', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (!off && d) setChat(d.unread + d.requests); }).catch(() => {});
+    const soon = () => { clearTimeout(t); t = setTimeout(pull, 300); };
+    const onChat = pathname === CHAT_HREF;
+    pull();
+    const h = (e: Event) => {
+      const d = String((e as CustomEvent).detail || '');
+      try {
+        if (d.startsWith('dm+')) { const m = JSON.parse(d.slice(3)); if (!onChat && m.from !== uid) toast.info(`${m.name}: ${String(m.text).slice(0, 80)}`, 'Pesan baru'); soon(); }
+        else if (d.startsWith('contacts+')) { const c = JSON.parse(d.slice(9)); if (c.kind === 'request') toast.info(`${c.name} ingin berteman denganmu.`, 'Permintaan teman'); else if (c.kind === 'accepted' && c.name) toast.success(`${c.name} menerima permintaan temanmu.`); soon(); }
+        else if (d.startsWith('dmx+') || d.startsWith('seen+') || d.startsWith('contacts')) soon();
+      } catch {}
+    };
+    window.addEventListener(INBOX_EVENT, h);
+    return () => { off = true; clearTimeout(t); window.removeEventListener(INBOX_EVENT, h); };
+  }, [pathname, uid]);
 
   const show = (s: Scope) => {
     setScope(s);
@@ -192,6 +214,15 @@ export default function BottomBar({ name, list, pending = 0 }: { name: string; l
         run: () => router.push(wsHref(w.id)),
       })),
       {
+        id: 'nav-chat',
+        group: 'Navigasi',
+        label: 'Chat',
+        sub: chat ? `${chat} pesan/permintaan baru` : 'Obrolan dengan teman, tambah teman lewat ID',
+        icon: <FiMessageCircle />,
+        keywords: 'chat pesan teman friend dm obrolan id',
+        run: () => router.push(CHAT_HREF),
+      },
+      {
         id: 'nav-apps',
         group: 'Navigasi',
         label: 'Aplikasi',
@@ -232,12 +263,12 @@ export default function BottomBar({ name, list, pending = 0 }: { name: string; l
     ];
     const groups = SCOPE_GROUPS[scope];
     return groups ? all.filter((c) => groups.includes(c.group)) : all;
-  }, [list, name, router, scope, pending]);
+  }, [list, name, router, scope, pending, chat]);
 
-  // Posisi pil aktif: 0 beranda, 1 ruang kerja, 3 aplikasi, 4 akun
-  const inWorkspace = pathname !== HOME_HREF && pathname !== SETTINGS_HREF && pathname !== APPS_HREF && list.some((w) => pathname.includes(w.id));
-  const activeIdx = pathname === HOME_HREF ? 0 : pathname === SETTINGS_HREF ? 4 : pathname === APPS_HREF ? 3 : inWorkspace ? 1 : -1;
-  const pillIdx = menu ? 4 : activeIdx;
+  // Posisi pil aktif (6 kolom): 0 beranda, 1 ruang kerja, 2 tombol cari, 3 chat, 4 aplikasi, 5 akun
+  const inWorkspace = pathname !== HOME_HREF && pathname !== SETTINGS_HREF && pathname !== APPS_HREF && pathname !== CHAT_HREF && list.some((w) => pathname.includes(w.id));
+  const activeIdx = pathname === HOME_HREF ? 0 : pathname === CHAT_HREF ? 3 : pathname === APPS_HREF ? 4 : pathname === SETTINGS_HREF ? 5 : inWorkspace ? 1 : -1;
+  const pillIdx = menu ? 5 : activeIdx;
   const initial = name.trim().charAt(0).toUpperCase() || '?';
 
   return (
@@ -248,18 +279,18 @@ export default function BottomBar({ name, list, pending = 0 }: { name: string; l
         aria-label="Navigasi utama"
         className={`fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] ${hidden ? 'translate-y-[140%]' : ''}`}
       >
-        <div className="dock-in relative w-full max-w-md rounded-[1.75rem] border border-ink/10 bg-card/80 shadow-[0_16px_48px_-12px] shadow-black/40 backdrop-blur-xl">
+        <div className="dock-in relative w-full max-w-lg rounded-[1.75rem] border border-ink/10 bg-card/80 shadow-[0_16px_48px_-12px] shadow-black/40 backdrop-blur-xl">
           {/* garis cahaya tipis di tepi atas */}
           <span aria-hidden className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-moss/60 to-transparent" />
 
-          <div className="relative grid grid-cols-5 items-end px-1.5 pb-1.5 pt-2">
+          <div className="relative grid grid-cols-6 items-end px-1.5 pb-1.5 pt-2">
             {/* pil yang meluncur ke menu aktif */}
             <span
               aria-hidden
               className="pointer-events-none absolute bottom-1.5 top-2 rounded-2xl bg-moss/15 ring-1 ring-moss/25 transition-[left,opacity] duration-500 ease-[cubic-bezier(.34,1.4,.64,1)]"
               style={{
-                width: 'calc((100% - 0.75rem) / 5)',
-                left: `calc(0.375rem + ${Math.max(pillIdx, 0)} * (100% - 0.75rem) / 5)`,
+                width: 'calc((100% - 0.75rem) / 6)',
+                left: `calc(0.375rem + ${Math.max(pillIdx, 0)} * (100% - 0.75rem) / 6)`,
                 opacity: pillIdx < 0 ? 0 : 1,
               }}
             />
@@ -285,7 +316,11 @@ export default function BottomBar({ name, list, pending = 0 }: { name: string; l
               <span className="mt-1 text-[10px] font-medium text-ink/60">Cari</span>
             </div>
 
-            <Item i={3} active={activeIdx === 3} label="Aplikasi" badge={pending} href={APPS_HREF}>
+            <Item i={3} active={activeIdx === 3} label="Chat" badge={chat} href={CHAT_HREF}>
+              <FiMessageCircle size={20} />
+            </Item>
+
+            <Item i={4} active={activeIdx === 4} label="Aplikasi" badge={pending} href={APPS_HREF}>
               <FiGrid size={20} />
             </Item>
 
@@ -345,9 +380,9 @@ export default function BottomBar({ name, list, pending = 0 }: { name: string; l
                 </div>
               )}
 
-              <Item i={4} active={activeIdx === 4 || menu} label="Akun" onClick={() => setMenu((m) => !m)}>
+              <Item i={5} active={activeIdx === 5 || menu} label="Akun" onClick={() => setMenu((m) => !m)}>
                 <span
-                  className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold text-white ring-2 transition-all duration-300 ${AVATARS[av]} ${activeIdx === 4 || menu ? 'ring-moss/60' : 'ring-transparent group-hover:ring-moss/40'}`}
+                  className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold text-white ring-2 transition-all duration-300 ${AVATARS[av]} ${activeIdx === 5 || menu ? 'ring-moss/60' : 'ring-transparent group-hover:ring-moss/40'}`}
                 >
                   {initial}
                 </span>

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FiPlus, FiTrash2, FiCopy, FiCheck, FiEdit2, FiSearch, FiX,
   FiColumns, FiBarChart2, FiCalendar, FiPieChart,
-  FiLayers, FiActivity, FiAlertCircle, FiSun, FiCheckCircle,
+  FiMessageSquare, FiLayers, FiActivity, FiAlertCircle, FiSun, FiCheckCircle,
   FiChevronLeft, FiChevronRight, FiGlobe, FiLock, FiRefreshCw } from 'react-icons/fi';
 import DateField from './DateField';
 import Hero from './Hero';
@@ -15,6 +15,7 @@ import TaskCard from './TaskCard';
 import Timeline from './Timeline';
 import Calendar from './Calendar';
 import Report from './Report';
+import Chat, { CHAT_EVENT } from './Chat';
 import type { Ev } from '@/lib/types';
 import { COLS, type T } from './t';
 
@@ -26,6 +27,7 @@ const VIEWS = [
   ['timeline', 'Timeline', FiBarChart2],
   ['calendar', 'Kalender', FiCalendar],
   ['report', 'Laporan', FiPieChart],
+  ['chat', 'Chat', FiMessageSquare], // khusus grup tim
 ] as const;
 
 // Penanda warna per kolom (urutan mengikuti COLS)
@@ -61,7 +63,9 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
   const r = useRouter();
   const team = ws.type === 'team';
   const [tasks, setTasks] = useState(init);
-  const [view, setView] = useState<string>(VIEWS.some(([k]) => k === v0) ? (v0 as string) : 'board');
+  const [view, setView] = useState<string>(VIEWS.some(([k]) => k === v0 && (k !== 'chat' || ws.type === 'team')) ? (v0 as string) : 'board');
+  const [unread, setUnread] = useState(0); // pesan chat baru saat tab Chat tidak dibuka
+  const viewRef = useRef('board');
   const [title, setTitle] = useState('');
   const [pr, setPr] = useState('med');
   const [due, setDue] = useState('');
@@ -114,13 +118,20 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
     es.onerror = () => setLive(false);
     es.onmessage = (e) => {
       if (e.data === 'ping') return;
+      if (e.data.startsWith('chat')) { // chat+{json} / chat-{id}: teruskan ke komponen Chat, tanpa memuat ulang tugas
+        window.dispatchEvent(new CustomEvent(CHAT_EVENT, { detail: e.data }));
+        if (e.data.startsWith('chat+') && viewRef.current !== 'chat') { try { if (JSON.parse(e.data.slice(5)).userId !== me) setUnread((n) => n + 1); } catch {} }
+        return;
+      }
+      if (e.data === 'presence') { setTick((t) => t + 1); return; } // hanya muat ulang daftar anggota (status online)
       if (e.data === 'log') { loadLog(); return; }
       load();
       if (e.data === 'members' || e.data === 'ws') { setTick((t) => t + 1); r.refresh(); }
     };
     const i = setInterval(load, 30000);
     return () => { es.close(); clearInterval(i); };
-  }, [ws.id, load, loadLog, r]);
+  }, [ws.id, load, loadLog, r, me]);
+  useEffect(() => { viewRef.current = view; if (view === 'chat') setUnread(0); }, [view]);
   useEffect(() => { loadLog(); }, [loadLog]);
   useEffect(() => {
     if (team) fetch(`/api/workspaces/${ws.id}/members`).then((x) => (x.ok ? x.json() : [])).then(setMs);
@@ -400,7 +411,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex w-full rounded-xl bg-ink/5 p-1 sm:w-auto">
-            {VIEWS.map(([k, l, Ic]) => (
+            {VIEWS.filter(([k]) => k !== 'chat' || team).map(([k, l, Ic]) => (
               <button
                 key={k}
                 onClick={() => setView(k)}
@@ -410,6 +421,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
                 className={`group flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-all duration-200 active:scale-95 sm:flex-none sm:py-1.5 ${view === k ? 'bg-moss text-white shadow-sm' : 'text-ink/70 hover:text-ink'}`}
               >
                 <Ic size={16} className="transition-transform duration-200 group-hover:scale-110" /><span className="hidden sm:inline">{l}</span>
+                {k === 'chat' && unread > 0 && view !== 'chat' && <span className="a-pop grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">{unread > 9 ? '9+' : unread}</span>}
               </button>
             ))}
           </div>
@@ -475,6 +487,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
       <div key={view} className="a-rise">
         {view === 'timeline' && <Timeline tasks={vis} />}
         {view === 'calendar' && <Calendar tasks={vis} />}
+        {view === 'chat' && team && <Chat wid={ws.id} me={me} isAdmin={isAdmin} ms={ms} />}
         {view === 'report' && <Report events={evs} tasks={tasks} nameOf={nameOf} />}
         {view === 'board' && (
           <div
