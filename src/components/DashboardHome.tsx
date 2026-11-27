@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, t
 import Link from 'next/link';
 import { toast } from '@/lib/toast';
 import { useRouter } from 'next/navigation';
+import { LiveClock, WeatherCard } from '@/components/WxWidgets';
 import {
   FiFolder, FiFolderPlus, FiUsers, FiUser, FiArrowUpRight, FiSearch, FiX, FiCommand, FiPlus, FiLogIn, FiAlertCircle, FiCopy, FiCheck, FiGlobe, FiLock, FiCompass, FiRefreshCw, FiClock,
 } from 'react-icons/fi';
@@ -381,6 +382,12 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
               </div>
             ))}
           </dl>
+        </div>
+
+        {/* Waktu perangkat + cuaca di lokasi pengguna */}
+        <div className="relative mt-6 grid gap-3 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+          <LiveClock delay={420} />
+          <WeatherCard delay={520} />
         </div>
       </header>
 
