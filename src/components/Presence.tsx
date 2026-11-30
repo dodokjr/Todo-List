@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { ago } from '@/lib/ago';
+import { everyVisible } from '@/lib/visible';
 
 // Memicu render ulang berkala supaya teks "x menit lalu" ikut berubah
 export function useTick(ms = 30000) {
   const [, set] = useState(0);
-  useEffect(() => { const i = setInterval(() => set((n) => n + 1), ms); return () => clearInterval(i); }, [ms]);
+  useEffect(() => everyVisible(() => set((n) => n + 1), ms), [ms]);
 }
 
 // Titik status: hijau = online, abu-abu = offline

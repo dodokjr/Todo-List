@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Alert } from '@/lib/types';
 import { INBOX_EVENT } from './PresenceBeacon';
+import { everyVisible } from '@/lib/visible';
+import { notifyDesktop, playSound } from '@/lib/sound';
+import { addNotif } from '@/lib/notifs';
 
 // Menampilkan alert dari developer (ulang tahun, pengingat tidur, info).
 //  - Sekali kirim: tampil satu kali per perangkat, langsung bila sedang online.
@@ -24,34 +27,35 @@ const read = (): Record<string, number> => { try { return JSON.parse(localStorag
 const write = (o: Record<string, number>) => { try { const keys = Object.keys(o); if (keys.length > 300) keys.slice(0, keys.length - 300).forEach((k) => delete o[k]); localStorage.setItem(SEEN, JSON.stringify(o)); } catch {} };
 const ymd = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
-export default function AlertCenter({ name }: { name: string }) {
+export default function AlertCenter({ name, uid }: { name: string; uid?: string }) {
   const [queue, setQueue] = useState<Alert[]>([]);
   const all = useRef<Map<string, Alert>>(new Map());
   const first = name.trim().split(/\s+/)[0] || name;
 
   // Pilih alert yang jatuh tempo dan belum pernah ditampilkan
   const check = useCallback(() => {
-    const seen = read(); const now = new Date(); const mins = now.getHours() * 60 + now.getMinutes(); const fresh: Alert[] = [];
+    const seen = read(); const now = new Date(); const mins = now.getHours() * 60 + now.getMinutes(); const fresh: Alert[] = []; const keys: string[] = [];
     all.current.forEach((a) => {
       if (a.expiresAt && Date.parse(a.expiresAt) < Date.now()) return;
       let key = a.id;
       if (a.daily) { const [h, m] = a.daily.split(':').map(Number); if (mins < h * 60 + m) return; key = `${a.id}:${ymd(now)}`; }
-      if (seen[key]) return; seen[key] = Date.now(); fresh.push(a);
+      if (seen[key]) return; seen[key] = Date.now(); fresh.push(a); keys.push(key);
     });
-    if (fresh.length) { write(seen); setQueue((q) => [...q, ...fresh.filter((f) => !q.some((x) => x.id === f.id))]); }
-  }, []);
+    if (fresh.length) { write(seen);
+      if (uid) fresh.forEach((a, i) => addNotif(uid, { id: 'al:' + keys[i], kind: 'update', title: a.title.replace(/\{nama\}/gi, first), body: a.message.replace(/\{nama\}/gi, first).slice(0, 200), href: '/dashboard/notifikasi' })); playSound('alert'); notifyDesktop(fresh[0].title.replace(/\{nama\}/gi, first), fresh[0].message.replace(/\{nama\}/gi, first).slice(0, 120), 'alert'); setQueue((q) => [...q, ...fresh.filter((f) => !q.some((x) => x.id === f.id))]); }
+  }, [first, uid]);
 
   useEffect(() => {
     let off = false;
     fetch('/api/alerts', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])).then((l: Alert[]) => { if (off) return; l.forEach((a) => all.current.set(a.id, a)); check(); }).catch(() => {});
-    const i = setInterval(check, 30000);
+    const stop = everyVisible(check, 30000);
     const h = (e: Event) => {
       const d = String((e as CustomEvent).detail || '');
       if (!d.startsWith('alert+')) return;
       try { const a: Alert = JSON.parse(d.slice(6)); all.current.set(a.id, a); check(); } catch {}
     };
     window.addEventListener(INBOX_EVENT, h);
-    return () => { off = true; clearInterval(i); window.removeEventListener(INBOX_EVENT, h); };
+    return () => { off = true; stop(); window.removeEventListener(INBOX_EVENT, h); };
   }, [check]);
 
   const a = queue[0]; if (!a) return null;

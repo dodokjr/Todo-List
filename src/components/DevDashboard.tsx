@@ -1,19 +1,23 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { FiActivity, FiBell, FiCopy, FiFolder, FiLogOut, FiRefreshCw, FiSearch, FiSend, FiTrash2, FiUsers, FiAlertTriangle, FiX } from 'react-icons/fi';
+import { FiActivity, FiBell, FiCopy, FiFolder, FiLogOut, FiRefreshCw, FiSearch, FiSend, FiTrash2, FiUsers, FiAlertTriangle, FiX, FiPackage, FiPlus } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
 import { ago } from '@/lib/ago';
 import { unusedReasons, type FolderRow } from '@/lib/folders';
 import type { Alert } from '@/lib/types';
 import type { UserRow } from '@/lib/devstats';
 import { Dot } from './Presence';
+import ReleaseCard from './ReleaseCard';
+import { CHANGE_META, CHANGE_TYPES, bumpVersion, formatChanges, type Change, type UpdateRow } from '@/lib/releases';
+import { everyVisible } from '@/lib/visible';
 
 type Data = { users: UserRow[]; folders: FolderRow[]; alerts: Alert[]; totals: { users: number; online: number; folders: number; tasks: number; messages: number } };
-type Tab = 'ringkas' | 'user' | 'folder' | 'alert';
+type Tab = 'ringkas' | 'user' | 'folder' | 'alert' | 'update';
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'ringkas', label: 'Ringkasan', icon: <FiActivity /> }, { id: 'user', label: 'Pengguna', icon: <FiUsers /> },
   { id: 'folder', label: 'Folder', icon: <FiFolder /> }, { id: 'alert', label: 'Alert', icon: <FiBell /> },
+  { id: 'update', label: 'Update', icon: <FiPackage /> },
 ];
 const KIND: Record<string, { emoji: string; label: string }> = { birthday: { emoji: '🎂', label: 'Ulang tahun' }, sleep: { emoji: '🌙', label: 'Pengingat tidur' }, info: { emoji: '📢', label: 'Info' } };
 
@@ -29,13 +33,13 @@ export default function DevDashboard() {
     } catch { toast.error('Gagal memuat data.'); }
     setSpin(false);
   }, []);
-  useEffect(() => { load(); const i = setInterval(load, 30000); return () => clearInterval(i); }, [load]);
+  useEffect(() => { load(); return everyVisible(load, 30000); }, [load]);
   const logout = async () => { await fetch('/api/dev/logout', { method: 'POST' }); r.push('/developer/login'); r.refresh(); };
 
   return (
     <div className="mx-auto max-w-6xl p-4 md:p-8">
       <header className="mb-6 flex flex-wrap items-center gap-3">
-        <div className="mr-auto"><h1 className="font-display text-2xl font-semibold">Dashboard Developer</h1><p className="text-sm text-ink/55">Kelola pengguna, folder, dan alert TodoFlow</p></div>
+        <div className="mr-auto"><h1 className="font-display text-2xl font-semibold">Dashboard Developer</h1><p className="text-sm text-ink/55">Kelola pengguna, folder, alert, dan update TodoFlow</p></div>
         <button onClick={load} className="flex items-center gap-2 rounded-lg border border-ink/15 px-3 py-2 text-sm hover:bg-ink/5"><FiRefreshCw className={spin ? 'animate-spin' : ''} />Muat ulang</button>
         <button onClick={logout} className="flex items-center gap-2 rounded-lg border border-rose-500/30 px-3 py-2 text-sm text-rose-500 hover:bg-rose-500/10"><FiLogOut />Keluar</button>
       </header>
@@ -55,6 +59,7 @@ export default function DevDashboard() {
           {tab === 'user' && <Users d={d} reload={load} />}
           {tab === 'folder' && <Folders d={d} reload={load} />}
           {tab === 'alert' && <Alerts d={d} reload={load} />}
+          {tab === 'update' && <Updates />}
         </div>
       )}
     </div>
@@ -232,6 +237,79 @@ function Alerts({ d, reload }: { d: Data; reload: () => void }) {
             ))}
             {!d.alerts.length && <li className="py-4 text-center text-sm text-ink/45">Belum ada alert.</li>}
           </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// Catatan pembaruan (changelog): dikirim ke semua pengguna dan tersimpan permanen di Notifikasi > Update
+function Updates() {
+  const [list, setList] = useState<UpdateRow[] | null>(null);
+  const [version, setVersion] = useState(''); const [title, setTitle] = useState('');
+  const [rows, setRows] = useState<Change[]>([{ type: 'baru', text: '' }]); const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/api/dev/updates', { cache: 'no-store' });
+      if (res.status === 403) { window.location.href = '/developer/login'; return; }
+      const l: UpdateRow[] = await res.json(); setList(l); setVersion((v) => v || bumpVersion(l[0]?.version));
+    } catch { toast.error('Gagal memuat riwayat update.'); setList([]); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const setRow = (i: number, p: Partial<Change>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const filled = rows.filter((r) => r.text.trim());
+  async function send() {
+    setBusy(true);
+    const res = await fetch('/api/dev/updates', { method: 'POST', body: JSON.stringify({ version, title, items: filled }) }); const j = await res.json().catch(() => ({}));
+    setBusy(false); if (!res.ok) return toast.error(j.error || 'Gagal mengirim update.');
+    toast.success(`Update v${version} terkirim ke ${j.delivered} pengguna online. Yang offline menerima notifikasinya saat membuka aplikasi.`);
+    setTitle(''); setRows([{ type: 'baru', text: '' }]); setVersion(bumpVersion(version)); load();
+  }
+  async function remove(u: UpdateRow) {
+    if (!confirm(`Hapus catatan update v${u.version}? Catatan ini hilang dari halaman Notifikasi semua pengguna.`)) return;
+    const res = await fetch('/api/dev/updates', { method: 'DELETE', body: JSON.stringify({ id: u.id }) });
+    if (res.ok) { toast.success('Catatan update dihapus.'); load(); } else toast.error('Gagal menghapus catatan update.');
+  }
+  return (
+    <section className="grid gap-6 lg:grid-cols-[1fr_1fr]">
+      <div className="space-y-4 rounded-2xl border border-ink/10 bg-card p-5">
+        <div><h2 className="font-semibold">Kirim update terbaru</h2><p className="text-xs text-ink/50">Tampil sebagai notifikasi ke semua pengguna dan tersimpan di Notifikasi &gt; Update.</p></div>
+        <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+          <label className="block text-sm"><span className="mb-1 block text-ink/70">Versi</span><input className="inp" maxLength={20} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="1.0.0" /></label>
+          <label className="block text-sm"><span className="mb-1 block text-ink/70">Judul update</span><input className="inp" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="mis. Chat lebih lengkap" /></label>
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-sm text-ink/70">Apa saja yang diperbarui <span className="text-ink/40">({filled.length}/20)</span></legend>
+          {rows.map((r, i) => (
+            <div key={i} className="flex flex-col gap-2 sm:flex-row">
+              <select className="inp !w-full shrink-0 !py-2 sm:!w-36" aria-label={`Jenis perubahan ${i + 1}`} value={r.type} onChange={(e) => setRow(i, { type: e.target.value as Change['type'] })}>
+                {CHANGE_TYPES.map((t) => <option key={t} value={t}>{CHANGE_META[t].label}</option>)}
+              </select>
+              <div className="flex min-w-0 flex-1 gap-2">
+                <input className="inp min-w-0 flex-1 !py-2" maxLength={160} aria-label={`Isi perubahan ${i + 1}`} value={r.text} onChange={(e) => setRow(i, { text: e.target.value })} placeholder="Tulis perubahan…" />
+                <button type="button" onClick={() => setRows((l) => (l.length > 1 ? l.filter((_, j) => j !== i) : [{ type: 'baru', text: '' }]))} aria-label={`Hapus baris ${i + 1}`} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-ink/40 hover:bg-rose-500/10 hover:text-rose-500"><FiX /></button>
+              </div>
+            </div>
+          ))}
+          <button type="button" onClick={() => setRows((l) => [...l, { type: l[l.length - 1]?.type || 'baru', text: '' }])} disabled={rows.length >= 20} className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-ink/20 px-3 py-1.5 text-sm text-ink/65 transition hover:border-moss hover:text-moss disabled:opacity-40"><FiPlus />Tambah baris</button>
+        </fieldset>
+        <button onClick={send} disabled={busy || !version.trim() || !title.trim() || !filled.length} className="btn flex items-center gap-2"><FiSend />{busy ? 'Mengirim…' : 'Kirim ke semua pengguna'}</button>
+      </div>
+
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-ink/10 bg-card p-5">
+          <p className="mb-3 text-xs font-medium uppercase tracking-wide text-ink/45">Pratinjau</p>
+          <ReleaseCard u={{ version: version || '1.0.0', title: title || 'Judul update', createdAt: '', items: formatChanges(filled.length ? filled : [{ type: 'baru', text: 'Daftar perubahan akan tampil di sini' }]) }} />
+        </div>
+        <div className="rounded-2xl border border-ink/10 bg-card p-5">
+          <h2 className="mb-3 font-semibold">Riwayat update {list ? `(${list.length})` : ''}</h2>
+          {!list && <p className="py-4 text-center text-sm text-ink/45">Memuat…</p>}
+          <div className="space-y-3">
+            {list?.map((u) => (
+              <ReleaseCard key={u.id} u={u} action={<button onClick={() => remove(u)} aria-label={`Hapus update v${u.version}`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/40 hover:bg-rose-500/10 hover:text-rose-500"><FiTrash2 /></button>} />
+            ))}
+            {list && !list.length && <p className="py-4 text-center text-sm text-ink/45">Belum ada update yang dikirim.</p>}
+          </div>
         </div>
       </div>
     </section>

@@ -17,7 +17,7 @@ export async function GET() {
   const live = rows.filter((r) => r.x);
   const friends = live.filter((r) => r.c.status === 'accepted').map(({ c, id, x }) => {
     const mine = dms.filter((m) => m.contactId === c.id); const last = mine[mine.length - 1]; const seen = seenOf(c, me);
-    return { contactId: c.id, userId: id, name: x!.name, online: isOnline(id), lastSeen: lastSeenOf(id, x!.lastSeen), unread: mine.filter((m) => m.to === me && m.createdAt > seen).length, last: last ? { text: last.text, createdAt: last.createdAt, mine: last.from === me } : null };
+    return { contactId: c.id, userId: id, name: x!.name, online: isOnline(id), lastSeen: lastSeenOf(id, x!.lastSeen), peerSeen: seenOf(c, id), unread: mine.filter((m) => m.to === me && m.createdAt > seen).length, last: last ? { text: last.text, createdAt: last.createdAt, mine: last.from === me } : null };
   }).sort((a, b) => (b.last?.createdAt || '').localeCompare(a.last?.createdAt || '') || a.name.localeCompare(b.name, 'id'));
   const pend = (inbound: boolean) => live.filter((r) => r.c.status === 'pending' && (r.c.userB === me) === inbound).map(({ c, id, x }) => ({ contactId: c.id, userId: id, name: x!.name, createdAt: c.createdAt }));
   return NextResponse.json({ me: { id: me, name: self.name }, friends, incoming: pend(true), outgoing: pend(false) });

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FiTrash2, FiPlay, FiSquare, FiClock, FiCheck, FiX, FiRepeat, FiMessageSquare,
   FiPlus, FiSend, FiUser, FiCalendar, FiFlag,
@@ -23,11 +23,11 @@ const REPEATS = [{ value: '', label: 'Tidak berulang' }, { value: 'daily', label
 const dayDiff = (due: string, today: string) =>
   Math.round((new Date(`${due}T00:00:00`).getTime() - new Date(`${today}T00:00:00`).getTime()) / 86400000);
 
-type P = { t: T; team: boolean; ms: M[]; today: string; now: number; evs: Ev[]; tpls: Ev[]; me: string; nameOf: (u: string) => string;
+type P = { t: T; team: boolean; ms: M[]; today: string; evs: Ev[]; tpls: Ev[]; me: string; nameOf: (u: string) => string;
   patch: (id: string, p: Partial<T>) => void; del: (id: string) => void; timer: (id: string, a: 'start' | 'stop') => void;
   comment: (id: string, text: string) => void; saveTpl: (name: string, items: string[]) => void; delEv: (id: string) => void };
 
-export default function TaskCard({ t, team, ms, today, now, evs, tpls, me, nameOf, patch, del, timer, comment, saveTpl, delEv }: P) {
+export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, patch, del, timer, comment, saveTpl, delEv }: P) {
   const items: Item[] = (() => { try { return JSON.parse(t.checklist || '[]'); } catch { return []; } })();
   const [txt, setTxt] = useState('');
   const [open, setOpen] = useState(false);
@@ -41,6 +41,13 @@ export default function TaskCard({ t, team, ms, today, now, evs, tpls, me, nameO
   const saveTemplate = () => { const n = tplName.trim(); if (!n) return; saveTpl(n, items.map((x) => x.t)); setTplName(''); setNaming(false); };
 
   const run = !!t.timerStart;
+  const [now, setNow] = useState(() => Date.now()); // hanya kartu dengan timer aktif yang berdetak
+  useEffect(() => {
+    if (!run) return;
+    setNow(Date.now());
+    const i = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
+    return () => clearInterval(i);
+  }, [run]);
   const secs = Number(t.timeSec || 0) + (run ? (now - Number(t.timerStart)) / 1000 : 0);
   const isDone = t.status === 'done';
   const late = !!t.due && !isDone && t.due < today;

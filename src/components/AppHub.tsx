@@ -10,6 +10,7 @@ import {
   FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser, FiMessageSquare, FiBookOpen,
 } from 'react-icons/fi';
 import { Dot, Status, useTick } from './Presence';
+import { everyVisible } from '@/lib/visible';
 
 type Ws = { id: string; name: string; type: string };
 type Friend = { userId: string; name: string; online: boolean; lastSeen: string; groups: string[] };
@@ -45,8 +46,8 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
   useEffect(() => {
     let off = false;
     const load = () => fetch('/api/friends').then((x) => (x.ok ? x.json() : [])).then((d) => { if (!off) setFriends(d); }).catch(() => { if (!off) setFriends((f) => f ?? []); });
-    load(); const i = setInterval(load, 20000);
-    return () => { off = true; clearInterval(i); };
+    load(); const stop = everyVisible(load, 20000);
+    return () => { off = true; stop(); };
   }, []);
   const onlineN = friends?.filter((f) => f.online).length ?? 0;
   const go = (v: string) => `/dashboard/${wid}${v === 'board' ? '' : `?view=${v}`}`;
@@ -55,8 +56,7 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
   const key = incoming.length + ':' + outgoing.length;
   useEffect(() => {
     if (!incoming.length && !outgoing.length) return;
-    const i = setInterval(() => router.refresh(), 20000);
-    return () => clearInterval(i);
+    return everyVisible(() => router.refresh(), 20000);
   }, [key, incoming.length, outgoing.length, router]);
 
   async function decide(r: PendingIn, action: 'approve' | 'reject') {

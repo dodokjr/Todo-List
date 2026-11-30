@@ -4,6 +4,7 @@ import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { emit } from '@/lib/bus';
 import { limited } from '@/lib/limit';
+import { ping } from '@/lib/chat';
 export const dynamic = 'force-dynamic';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 type P = { params: { id: string } };
@@ -29,7 +30,14 @@ export async function POST(req: Request, { params }: P) {
   const m = { id: nanoid(), workspaceId: params.id, userId: u, text, createdAt: new Date().toISOString() };
   await db.addMessage(m);
   const out = view(m, (await db.userById(u))?.name || '?');
-  emit(params.id, 'chat+' + JSON.stringify(out)); return NextResponse.json(out);
+  emit(params.id, 'chat+' + JSON.stringify(out));
+  // Teruskan juga ke kotak masuk pribadi tiap anggota lain, supaya mereka dapat notifikasi + suara walau sedang tidak membuka grup ini
+  try {
+    const [w, mem] = await Promise.all([db.workspaceById(params.id), db.listMembers(params.id)]);
+    const note = { id: m.id, wid: params.id, wsName: w?.name || 'Grup', userId: u, name: out.name, text: text.slice(0, 120) };
+    for (const x of mem) if (x.userId !== u) ping(x.userId, 'gchat+', note);
+  } catch {}
+  return NextResponse.json(out);
 }
 // Hapus pesan: milik sendiri, atau admin boleh menghapus pesan siapa pun
 export async function DELETE(req: Request, { params }: P) {

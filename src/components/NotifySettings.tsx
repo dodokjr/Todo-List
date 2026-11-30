@@ -1,0 +1,54 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { FiBell, FiClock, FiMessageCircle, FiVolume2 } from 'react-icons/fi';
+import { askDesktop, desktopSupported, getPrefs, playSound, setPrefs, unlockSound, type NotifyPrefs, type SoundKind } from '@/lib/sound';
+import { toast } from '@/lib/toast';
+
+function Switch({ on, onChange, label, desc }: { on: boolean; onChange: (v: boolean) => void; label: string; desc?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-2.5">
+      <div className="min-w-0"><p className="text-sm font-medium">{label}</p>{desc && <p className="text-xs text-ink/55">{desc}</p>}</div>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50 ${on ? 'bg-moss' : 'bg-ink/20'}`}>
+        <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
+      </button>
+    </div>
+  );
+}
+
+const TESTS: [SoundKind, string, typeof FiBell][] = [['chat', 'Chat', FiMessageCircle], ['deadline', 'Tenggat', FiClock], ['alert', 'Alert', FiBell]];
+
+// Pengaturan notifikasi & suara (tersimpan di perangkat ini)
+export default function NotifySettings() {
+  const [p, setP] = useState<NotifyPrefs | null>(null);
+  const [perm, setPerm] = useState<string>('default');
+  useEffect(() => { setP(getPrefs()); setPerm(desktopSupported() ? Notification.permission : 'unsupported'); }, []);
+  if (!p) return <div className="h-40" aria-hidden />;
+  const set = (x: Partial<NotifyPrefs>) => setP(setPrefs(x));
+  const desktop = async (v: boolean) => {
+    if (!v) return set({ desktop: false });
+    const r = await askDesktop(); setPerm(r);
+    if (r === 'granted') { set({ desktop: true }); toast.success('Notifikasi browser aktif.'); }
+    else if (r === 'unsupported') toast.warning('Browser ini tidak mendukung notifikasi sistem.');
+    else toast.warning('Izin notifikasi ditolak. Aktifkan lewat pengaturan situs di browser.');
+  };
+  return (
+    <div className="divide-y divide-ink/10">
+      <Switch on={p.sound} onChange={(v) => { unlockSound(); set({ sound: v }); if (v) playSound('chat', true); }} label="Suara notifikasi" desc="Chat, permintaan teman, alert, dan pengingat tenggat." />
+      <div className={`py-3 ${p.sound ? '' : 'pointer-events-none opacity-40'}`}>
+        <label className="flex items-center gap-3 text-sm"><FiVolume2 className="shrink-0 text-moss" />
+          <span className="w-16 shrink-0 font-medium">Volume</span>
+          <input type="range" min={10} max={100} step={5} value={Math.round(p.volume * 100)} aria-label="Volume notifikasi" onChange={(e) => set({ volume: Number(e.target.value) / 100 })} className="w-full accent-moss" />
+          <span className="w-10 shrink-0 text-right text-xs text-ink/55">{Math.round(p.volume * 100)}%</span>
+        </label>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {TESTS.map(([k, label, Icon]) => (
+            <button key={k} type="button" onClick={() => { unlockSound(); playSound(k, true); }} className="flex items-center gap-1.5 rounded-xl bg-moss/10 px-3 py-1.5 text-xs font-medium text-moss transition hover:bg-moss/20 active:scale-95"><Icon size={14} />Tes suara {label}</button>
+          ))}
+        </div>
+      </div>
+      <Switch on={p.deadline} onChange={(v) => set({ deadline: v })} label="Pengingat tenggat" desc="Tugasmu yang terlambat, jatuh tempo hari ini, atau besok. Dicek saat aplikasi dibuka dan tiap 10 menit." />
+      <Switch on={p.desktop && perm === 'granted'} onChange={desktop} label="Notifikasi browser" desc={perm === 'denied' ? 'Diblokir oleh browser. Ubah lewat pengaturan situs.' : perm === 'unsupported' ? 'Tidak didukung browser ini.' : 'Muncul saat tab di latar belakang (aplikasi harus masih terbuka).'} />
+    </div>
+  );
+}

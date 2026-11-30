@@ -1,6 +1,6 @@
 import { google } from 'googleapis';
-import type { Store, User, Workspace, Member, Task, Ev, JoinRequest, Message, Contact, DM, Alert } from '../types';
-// Buat 10 tab di Spreadsheet (tab baru: requests, messages, contacts, dms, alerts; kolom baru users: lastSeen) dengan header baris 1 persis seperti di bawah.
+import type { Store, User, Workspace, Member, Task, Ev, JoinRequest, Message, Contact, DM, Alert, Update } from '../types';
+// Buat 11 tab di Spreadsheet (tab baru: requests, messages, contacts, dms, alerts, updates; kolom baru users: lastSeen) dengan header baris 1 persis seperti di bawah.
 const cols: Record<string, string[]> = {
   users: ['id', 'name', 'email', 'passwordHash', 'resetToken', 'resetExp', 'lastSeen'], // lastSeen: tambah header baru di kolom G tab users
   workspaces: ['id', 'code', 'name', 'type', 'ownerId', 'visibility', 'description'], // visibility & description: tambah 2 kolom baru di tab workspaces
@@ -12,6 +12,7 @@ const cols: Record<string, string[]> = {
   contacts: ['id', 'userA', 'userB', 'status', 'createdAt', 'seenA', 'seenB'], // tab baru: teman (tambah lewat ID pengguna)
   dms: ['id', 'contactId', 'from', 'to', 'text', 'createdAt'], // tab baru: chat pribadi
   alerts: ['id', 'kind', 'title', 'message', 'target', 'daily', 'createdAt', 'expiresAt'], // tab baru: alert dari developer
+  updates: ['id', 'version', 'title', 'items', 'createdAt'], // tab baru: catatan pembaruan (changelog) dari developer
 };
 const SID = () => process.env.GOOGLE_SHEET_ID!;
 const api = () => google.sheets({ version: 'v4', auth: new google.auth.JWT(process.env.GOOGLE_CLIENT_EMAIL, undefined, (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n'), ['https://www.googleapis.com/auth/spreadsheets']) });
@@ -70,6 +71,7 @@ export const sheetsStore: Store = {
   listUsers: () => all<User>('users'), deleteUser: (id) => del('users', byId(id)),
   listAllWorkspaces: () => all<Workspace>('workspaces'), listAllMembers: () => all<Member>('members'), listAllTasks: () => all<Task>('tasks'), listAllMessages: () => all<Message>('messages'),
   addAlert: (a) => add('alerts', a), listAlerts: async () => (await all<Alert>('alerts')).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), deleteAlert: (id) => del('alerts', byId(id)),
+  addUpdate: (u) => add('updates', u), listUpdates: async () => (await all<Update>('updates')).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), deleteUpdate: (id) => del('updates', byId(id)),
   createContact: (c) => add('contacts', c), contactById: (id) => find<Contact>('contacts', (c) => c.id === id),
   contactsOf: async (u) => (await all<Contact>('contacts')).filter((c) => c.userA === u || c.userB === u),
   contactBetween: (a, b) => find<Contact>('contacts', (c) => (c.userA === a && c.userB === b) || (c.userA === b && c.userB === a)),

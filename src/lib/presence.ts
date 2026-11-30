@@ -20,9 +20,10 @@ export function lastSeenOf(uid: string, stored?: string): string {
   const t = Math.max(m, d); return t ? new Date(t).toISOString() : '';
 }
 
-// Beri tahu semua grup tim milik pengguna agar daftar anggota dimuat ulang
+// Beri tahu semua grup tim dan semua teman chat agar status online mereka dimuat ulang
 async function announce(uid: string) {
   try { for (const w of await db.listWorkspaces(uid)) if (w.type === 'team') emit(w.id, 'presence'); } catch {}
+  try { for (const c of await db.contactsOf(uid)) if (c.status === 'accepted') emit('u:' + (c.userA === uid ? c.userB : c.userA), 'pres'); } catch {}
 }
 async function persist(uid: string, t: number) {
   saved.set(uid, t);

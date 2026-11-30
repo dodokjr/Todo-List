@@ -1,6 +1,6 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore, type Query } from 'firebase-admin/firestore';
-import type { Store, User, Workspace, Member, Task, Ev, JoinRequest, Message, Contact, DM, Alert } from '../types';
+import type { Store, User, Workspace, Member, Task, Ev, JoinRequest, Message, Contact, DM, Alert, Update } from '../types';
 // Firestore (server-side via Admin SDK). Koleksi: users, workspaces, members, tasks, events, requests, messages, contacts, dms, alerts.
 function fs() {
   if (!getApps().length) initializeApp({ credential: cert({ projectId: process.env.FIREBASE_PROJECT_ID, clientEmail: process.env.FIREBASE_CLIENT_EMAIL, privateKey: (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n') }) });
@@ -60,6 +60,9 @@ export const firestoreStore: Store = {
   addAlert: async (a) => { await col('alerts').doc(a.id).set(a); },
   listAlerts: async () => (await list<Alert>(col('alerts'))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   deleteAlert: async (id) => { await col('alerts').doc(id).delete(); },
+  addUpdate: async (u) => { await col('updates').doc(u.id).set(u); },
+  listUpdates: async () => (await list<Update>(col('updates'))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  deleteUpdate: async (id) => { await col('updates').doc(id).delete(); },
   createContact: async (c) => { await col('contacts').doc(c.id).set(c); },
   contactById: (id) => get<Contact>('contacts', id),
   contactsOf: async (u) => { const [a, b] = await Promise.all([list<Contact>(col('contacts').where('userA', '==', u)), list<Contact>(col('contacts').where('userB', '==', u))]); return [...a, ...b]; },

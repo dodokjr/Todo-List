@@ -26,11 +26,14 @@ export async function POST(req: Request, { params }: P) {
   const out = dmView(m, (await db.userById(me))?.name || '?');
   ping(m.to, 'dm+', out); ping(me, 'dm+', out); return NextResponse.json(out);
 }
-// Tandai percakapan sudah dibaca
+// Tandai percakapan sudah dibaca (lawan bicara diberi tahu real-time agar pesannya bercentang biru)
 export async function PATCH(_: Request, { params }: P) {
   const me = await getUid(); const c = await myContact(params.contactId, me); if (!c || !me) return err('Dilarang', 403);
-  await db.updateContact(c.id, c.userA === me ? { seenA: new Date().toISOString() } : { seenB: new Date().toISOString() });
-  ping(me, 'seen', { contactId: c.id }); return NextResponse.json({ ok: 1 });
+  const at = new Date().toISOString();
+  await db.updateContact(c.id, c.userA === me ? { seenA: at } : { seenB: at });
+  ping(me, 'seen', { contactId: c.id });
+  ping(peerOf(c, me), 'read+', { contactId: c.id, at }); // pengirim langsung melihat centang biru
+  return NextResponse.json({ ok: 1 });
 }
 // Hapus pesan milik sendiri {id}
 export async function DELETE(req: Request, { params }: P) {

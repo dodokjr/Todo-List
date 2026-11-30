@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { toast } from '@/lib/toast';
+import { everyVisible } from '@/lib/visible';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FiPlus, FiTrash2, FiCopy, FiCheck, FiEdit2, FiSearch, FiX,
@@ -81,7 +82,6 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
   const [tick, setTick] = useState(0);
   const [live, setLive] = useState(false);
   const [err, setErr] = useState('');
-  const [now, setNow] = useState(Date.now());
   const [copied, setCopied] = useState(false);
   const [tried, setTried] = useState(false); // sudah coba kirim form dengan isian kosong
   const [shake, setShake] = useState(false); // getar form saat isian kosong
@@ -103,12 +103,14 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
 
   const url = `/api/workspaces/${ws.id}/tasks`;
   const logUrl = `/api/workspaces/${ws.id}/log`;
-  const loadLog = useCallback(async () => { const x = await fetch(logUrl); if (x.ok) setEvs(await x.json()); }, [logUrl]);
+  const loadLog = useCallback(async () => { try { const x = await fetch(logUrl); if (x.ok) setEvs(await x.json()); } catch {} }, [logUrl]);
   const gone = useCallback(() => { r.push('/dashboard'); r.refresh(); }, [r]);
   const load = useCallback(async () => {
-    const x = await fetch(url);
-    if (x.ok) setTasks(await x.json());
-    else if (x.status === 403) { toast.warning('Kamu tidak lagi menjadi anggota grup ini.'); gone(); }
+    try {
+      const x = await fetch(url);
+      if (x.ok) setTasks(await x.json());
+      else if (x.status === 403) { toast.warning('Kamu tidak lagi menjadi anggota grup ini.'); gone(); }
+    } catch {} // offline: biarkan data terakhir tampil, OfflineNotice sudah memberi tahu
   }, [url, gone]);
 
   // Real-time lewat SSE; polling 30 detik sebagai cadangan
@@ -128,10 +130,15 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
       load();
       if (e.data === 'members' || e.data === 'ws') { setTick((t) => t + 1); r.refresh(); }
     };
-    const i = setInterval(load, 30000);
-    return () => { es.close(); clearInterval(i); };
+    const stop = everyVisible(load, 30000); // cadangan bila SSE terputus; berhenti saat tab disembunyikan
+    return () => { es.close(); stop(); };
   }, [ws.id, load, loadLog, r, me]);
   useEffect(() => { viewRef.current = view; if (view === 'chat') setUnread(0); }, [view]);
+  // Beri tahu NotifyCenter grup mana yang chat-nya sedang dibuka (tidak perlu toast/suara keras untuk grup ini)
+  useEffect(() => {
+    if (view === 'chat') document.body.dataset.gchat = ws.id; else delete document.body.dataset.gchat;
+    return () => { delete document.body.dataset.gchat; };
+  }, [view, ws.id]);
   useEffect(() => { loadLog(); }, [loadLog]);
   useEffect(() => {
     if (team) fetch(`/api/workspaces/${ws.id}/members`).then((x) => (x.ok ? x.json() : [])).then(setMs);
@@ -157,12 +164,6 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
     return () => document.removeEventListener('keydown', h);
   }, [ren]);
 
-  const running = tasks.some((t) => !!t.timerStart);
-  useEffect(() => {
-    if (!running) return;
-    const i = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(i);
-  }, [running]);
 
   // Semua isian wajib diisi; kalau ada yang kosong, request tidak dijalankan
   const missing = [!title.trim() && 'judul', !due && 'tenggat', team && !as && 'penanggung jawab'].filter(Boolean) as string[];
@@ -180,9 +181,10 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
     toast.success('Tugas ditambahkan.');
     setErr(''); setTitle(''); setDue(''); setAs(''); setTried(false); setShake(false); load();
   };
+  const failed = () => { toast.error('Perubahan gagal disimpan. Data dimuat ulang.'); load(); };
   const patch = (id: string, p: Partial<T>) => {
     setTasks((t) => t.map((x) => (x.id === id ? { ...x, ...p } : x)));
-    fetch('/api/tasks/' + id, { method: 'PATCH', body: JSON.stringify(p) });
+    fetch('/api/tasks/' + id, { method: 'PATCH', body: JSON.stringify(p) }).then((r) => { if (!r.ok) failed(); }).catch(failed);
   };
   // Animasi keluar dulu, baru dihapus dari state
   const del = (id: string) => {
@@ -191,11 +193,11 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
       setTasks((t) => t.filter((x) => x.id !== id));
       setLeaving((l) => l.filter((x) => x !== id));
     }, 220);
-    fetch('/api/tasks/' + id, { method: 'DELETE' });
+    fetch('/api/tasks/' + id, { method: 'DELETE' }).then((r) => { if (!r.ok) failed(); }).catch(failed);
   };
   const timer = async (id: string, action: 'start' | 'stop') => {
-    await fetch(`/api/tasks/${id}/timer`, { method: 'POST', body: JSON.stringify({ action }) });
-    setNow(Date.now()); load();
+    try { await fetch(`/api/tasks/${id}/timer`, { method: 'POST', body: JSON.stringify({ action }) }); } catch { toast.error('Koneksi bermasalah.'); }
+    load();
   };
   const send = (method: string, body: object) => fetch(logUrl, { method, body: JSON.stringify(body) }).then(loadLog);
   const nameOf = (u: string) => (u === me ? 'Kamu' : ms.find((m) => m.userId === u)?.name || 'Anggota');
@@ -586,7 +588,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
                             className={`transition duration-200 md:cursor-grab md:active:cursor-grabbing ${out ? 'a-leave' : 'a-rise'} ${drag === t.id ? 'scale-95 opacity-40' : ''}`}
                           >
                             <TaskCard
-                              t={t} team={team} ms={ms} today={today} now={now} me={me} nameOf={nameOf}
+                              t={t} team={team} ms={ms} today={today} me={me} nameOf={nameOf}
                               evs={evs.filter((e) => e.taskId === t.id && e.type !== 'time')}
                               tpls={tpls} patch={patch} del={del} timer={timer}
                               comment={(id, text) => send('POST', { taskId: id, text })}

@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FiHome, FiSearch, FiLogOut, FiUser, FiUsers, FiSettings, FiMoon, FiSun, FiGrid, FiMessageCircle } from 'react-icons/fi';
+import { FiHome, FiSearch, FiLogOut, FiUser, FiUsers, FiSettings, FiMoon, FiSun, FiGrid, FiMessageCircle, FiBell } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
 import CommandPalette, { type Cmd } from './CommandPalette';
 import { INBOX_EVENT } from './PresenceBeacon';
+import { useNotifs } from '@/lib/notifs';
 
 type Ws = { id: string; name: string; type: string };
 type Scope = 'all' | 'workspace' | 'account';
@@ -16,6 +17,7 @@ export const HOME_HREF = '/dashboard';
 export const APPS_HREF = '/dashboard/aplikasi';
 export const SETTINGS_HREF = '/dashboard/pengaturan';
 export const CHAT_HREF = '/dashboard/chat';
+export const NOTIF_HREF = '/dashboard/notifikasi';
 export const LOGOUT_URL = '/api/auth/logout'; // endpoint POST untuk keluar
 const wsHref = (id: string) => `/dashboard/${id}`;
 /* ======================================= */
@@ -83,25 +85,23 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
   const [leaving, setLeaving] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [chat, setChat] = useState(0); // pesan belum dibaca + permintaan teman masuk
+  const notifUnread = useNotifs(uid).filter((n) => !n.read).length; // notifikasi belum dibaca (halaman Notifikasi)
 
-  // Lencana Chat: ambil angka dari server, perbarui saat ada kejadian real-time, dan beri toast bila tidak sedang di halaman chat
+  // Lencana Chat: ambil angka dari server dan perbarui saat ada kejadian real-time
   useEffect(() => {
     let off = false; let t: any;
     const pull = () => fetch('/api/chat/summary', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (!off && d) setChat(d.unread + d.requests); }).catch(() => {});
     const soon = () => { clearTimeout(t); t = setTimeout(pull, 300); };
-    const onChat = pathname === CHAT_HREF;
     pull();
     const h = (e: Event) => {
       const d = String((e as CustomEvent).detail || '');
       try {
-        if (d.startsWith('dm+')) { const m = JSON.parse(d.slice(3)); if (!onChat && m.from !== uid) toast.info(`${m.name}: ${String(m.text).slice(0, 80)}`, 'Pesan baru'); soon(); }
-        else if (d.startsWith('contacts+')) { const c = JSON.parse(d.slice(9)); if (c.kind === 'request') toast.info(`${c.name} ingin berteman denganmu.`, 'Permintaan teman'); else if (c.kind === 'accepted' && c.name) toast.success(`${c.name} menerima permintaan temanmu.`); soon(); }
-        else if (d.startsWith('dmx+') || d.startsWith('seen+') || d.startsWith('contacts')) soon();
+        if (d.startsWith('dm+') || d.startsWith('contacts') || d.startsWith('dmx+') || d.startsWith('seen+')) soon(); // toast & suara ditangani NotifyCenter
       } catch {}
     };
     window.addEventListener(INBOX_EVENT, h);
     return () => { off = true; clearTimeout(t); window.removeEventListener(INBOX_EVENT, h); };
-  }, [pathname, uid]);
+  }, [pathname]);
 
   const show = (s: Scope) => {
     setScope(s);
@@ -223,6 +223,15 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
         run: () => router.push(CHAT_HREF),
       },
       {
+        id: 'nav-notif',
+        group: 'Navigasi',
+        label: 'Notifikasi',
+        sub: notifUnread ? `${notifUnread} notifikasi belum dibaca` : 'Riwayat chat, teman, tenggat, dan update',
+        icon: <FiBell />,
+        keywords: 'notifikasi pemberitahuan alert lonceng update pesan',
+        run: () => router.push(NOTIF_HREF),
+      },
+      {
         id: 'nav-apps',
         group: 'Navigasi',
         label: 'Aplikasi',
@@ -263,10 +272,10 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
     ];
     const groups = SCOPE_GROUPS[scope];
     return groups ? all.filter((c) => groups.includes(c.group)) : all;
-  }, [list, name, router, scope, pending, chat]);
+  }, [list, name, router, scope, pending, chat, notifUnread]);
 
   // Posisi pil aktif (5 kolom): 0 beranda, 1 chat, 2 tombol cari (tengah), 3 aplikasi, 4 akun
-  const activeIdx = pathname === HOME_HREF ? 0 : pathname === CHAT_HREF ? 1 : pathname === APPS_HREF ? 3 : pathname === SETTINGS_HREF ? 4 : -1;
+  const activeIdx = pathname === HOME_HREF ? 0 : pathname === CHAT_HREF ? 1 : pathname === APPS_HREF ? 3 : pathname === SETTINGS_HREF || pathname === NOTIF_HREF ? 4 : -1;
   const pillIdx = menu ? 4 : activeIdx;
   const initial = name.trim().charAt(0).toUpperCase() || '?';
 
@@ -338,6 +347,18 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
 
                   <Link
                     role="menuitem"
+                    href={NOTIF_HREF}
+                    onClick={() => setMenu(false)}
+                    style={{ animationDelay: '50ms' }}
+                    className="menu-row group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50"
+                  >
+                    <FiBell className="transition-transform duration-300 group-hover:rotate-12" />
+                    Notifikasi
+                    {notifUnread > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white">{notifUnread > 99 ? '99+' : notifUnread}</span>}
+                  </Link>
+
+                  <Link
+                    role="menuitem"
                     href={SETTINGS_HREF}
                     onClick={() => setMenu(false)}
                     style={{ animationDelay: '70ms' }}
@@ -375,7 +396,7 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
                 </div>
               )}
 
-              <Item i={4} active={activeIdx === 4 || menu} label="Akun" onClick={() => setMenu((m) => !m)}>
+              <Item i={4} active={activeIdx === 4 || menu} label="Akun" badge={notifUnread} onClick={() => setMenu((m) => !m)}>
                 <span
                   className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold text-white ring-2 transition-all duration-300 ${AVATARS[av]} ${activeIdx === 4 || menu ? 'ring-moss/60' : 'ring-transparent group-hover:ring-moss/40'}`}
                 >

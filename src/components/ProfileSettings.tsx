@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { FiCheck, FiAlertCircle, FiSun, FiMoon, FiMonitor, FiLogOut, FiUsers, FiUser, FiArrowUpRight, FiCommand } from 'react-icons/fi';
 import { updateProfile, type ProfileState } from '@/app/dashboard/pengaturan/actions';
 import { LOGOUT_URL, AVATARS, AVATAR_KEY } from './BottomBar';
+import NotifySettings from './NotifySettings';
 
 type Ws = { id: string; name: string; type: string };
 type Mode = 'light' | 'dark' | 'system';
@@ -284,6 +285,10 @@ export default function ProfileSettings({ name, email, workspaces }: { name: str
             );
           })}
         </div>
+      </Section>
+
+      <Section title="Notifikasi" desc="Suara dan pengingat untuk chat, alert, dan tenggat. Tersimpan di perangkat ini." delay={240}>
+        <NotifySettings />
       </Section>
 
       <Section title="Ruang kerja" desc={workspaces.length ? 'Ketuk untuk membuka.' : undefined} delay={280}>

@@ -10,6 +10,8 @@ export type Contact = { id: string; userA: string; userB: string; status: 'pendi
 export type DM = { id: string; contactId: string; from: string; to: string; text: string; createdAt: string }; // pesan pribadi antar teman
 // Alert dari developer. kind: birthday | sleep | info. target: 'all' atau id pengguna.
 // daily: '' = sekali kirim; 'HH:MM' = muncul setiap hari pada jam itu (waktu perangkat penerima) sampai dihapus.
+// Catatan pembaruan (changelog) dari developer. items: satu perubahan per baris, format "tipe|teks" (tipe: baru | perbaikan | ubah).
+export type Update = { id: string; version: string; title: string; items: string; createdAt: string };
 export type Alert = { id: string; kind: 'birthday' | 'sleep' | 'info' | string; title: string; message: string; target: string; daily: string; createdAt: string; expiresAt: string };
 export type Task = { id: string; workspaceId: string; title: string; status: string; priority: string; due: string; assignee: string; start: string; checklist: string; timeSec: string; timerStart: string; repeat: string; reminded: string; createdBy: string; createdAt: string };
 export type Ev = { id: string; workspaceId: string; taskId: string; userId: string; type: string; text: string; data: string; createdAt: string }; // type: comment | activity | time | template
@@ -28,6 +30,7 @@ export interface Store {
   listUsers(): Promise<User[]>; deleteUser(id: string): Promise<void>;
   listAllWorkspaces(): Promise<Workspace[]>; listAllMembers(): Promise<Member[]>; listAllTasks(): Promise<Task[]>; listAllMessages(): Promise<Message[]>;
   addAlert(a: Alert): Promise<void>; listAlerts(): Promise<Alert[]>; deleteAlert(id: string): Promise<void>;
+  addUpdate(u: Update): Promise<void>; listUpdates(): Promise<Update[]>; deleteUpdate(id: string): Promise<void>;
   // ---- teman & chat pribadi ----
   createContact(c: Contact): Promise<void>; contactById(id: string): Promise<Contact | null>; contactsOf(uid: string): Promise<Contact[]>; contactBetween(a: string, b: string): Promise<Contact | null>;
   updateContact(id: string, p: Partial<Contact>): Promise<void>; deleteContact(id: string): Promise<void>;

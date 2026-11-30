@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { toast } from '@/lib/toast';
 import { useRouter } from 'next/navigation';
 import { LiveClock, WeatherCard } from '@/components/WxWidgets';
+import { everyVisible } from '@/lib/visible';
 import {
   FiFolder, FiFolderPlus, FiUsers, FiUser, FiArrowUpRight, FiSearch, FiX, FiCommand, FiPlus, FiLogIn, FiAlertCircle, FiCopy, FiCheck, FiGlobe, FiLock, FiCompass, FiRefreshCw, FiClock,
 } from 'react-icons/fi';
@@ -225,8 +226,7 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
   const reqKey = requests.map((r) => r.id).join(',');
   useEffect(() => {
     if (!reqKey) return;
-    const i = setInterval(() => router.refresh(), 20000);
-    return () => clearInterval(i);
+    return everyVisible(() => router.refresh(), 20000);
   }, [reqKey, router]);
 
   // Salin ID tim ke papan klip
