@@ -4,6 +4,7 @@ import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { mkWs } from '@/lib/ws';
 import { emit } from '@/lib/bus';
+import { pingAdmins } from '@/lib/chat';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 // Buat grup ({name, visibility: 'public'|'private', description}),
 // gabung lewat ID ({code}): grup publik langsung masuk, grup PRIVAT membuat permintaan yang harus disetujui admin (balasan 202 {pending:true}).
@@ -19,7 +20,10 @@ export async function POST(req: Request) {
     if (w.visibility === 'public') { await db.addMember({ workspaceId: w.id, userId: u, role: 'member' }); emit(w.id, 'members'); return NextResponse.json(w); }
     // Grup privat: tunggu persetujuan admin (tidak membuat duplikat)
     const dup = (await db.requestsByUser(u)).find((r) => r.workspaceId === w.id);
-    if (!dup) { await db.createRequest({ id: nanoid(), workspaceId: w.id, userId: u, createdAt: new Date().toISOString() }); emit(w.id, 'members'); }
+    if (!dup) {
+      await db.createRequest({ id: nanoid(), workspaceId: w.id, userId: u, createdAt: new Date().toISOString() }); emit(w.id, 'members');
+      await pingAdmins(w.id, 'group', { kind: 'join-request', wid: w.id, wsName: w.name, name: (await db.userById(u))?.name || 'Seseorang', at: Date.now() }, u); // admin langsung mendapat notifikasi
+    }
     return NextResponse.json({ pending: true, already: !!dup, id: w.id, name: w.name }, { status: 202 });
   }
   if (!b.name?.trim()) return err('Nama grup wajib diisi');

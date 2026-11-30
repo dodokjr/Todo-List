@@ -4,6 +4,7 @@ import { FiAlertTriangle, FiClock, FiFlag, FiUser, FiUsers } from 'react-icons/f
 import type { T } from './t';
 
 const D = 86400000;
+const LIMIT = 10; // jumlah chip tenggat sebelum sisanya diringkas jadi "+N lagi"
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const NAMA = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -23,9 +24,9 @@ const TONE = {
 
 function Unit({ v, l, cls }: { v: number; l: string; cls: string }) {
   return (
-    <div className={`grid min-w-0 place-items-center rounded-2xl border bg-card/70 px-1 py-3 backdrop-blur transition-colors duration-500 ${cls}`}>
-      <span key={v} className="a-tick font-mono text-2xl font-semibold tabular-nums sm:text-3xl">{pad(v)}</span>
-      <span className="mt-0.5 text-[10px] uppercase tracking-widest text-ink/50">{l}</span>
+    <div className={`grid min-w-0 place-items-center rounded-2xl border bg-card/80 px-1 py-2.5 transition-colors duration-500 sm:py-3 ${cls}`}>
+      <span key={v} className="a-tick font-mono text-xl font-semibold tabular-nums sm:text-3xl">{pad(v)}</span>
+      <span className="mt-0.5 text-[9px] uppercase tracking-widest text-ink/50 sm:text-[10px]">{l}</span>
     </div>
   );
 }
@@ -42,11 +43,15 @@ type Props = {
 export default function Hero({ name, team, live, tasks, doneKey, actions }: Props) {
   const [now, setNow] = useState<number | null>(null); // null sampai mount, supaya tidak mismatch saat hydrasi
   const [pick, setPick] = useState<string | null>(null);
+  const [all, setAll] = useState(false); // tampilkan semua chip tenggat
 
+  // Jam berdetak tiap detik; berhenti saat tab tidak terlihat dan langsung menyusul saat kembali
   useEffect(() => {
     setNow(Date.now());
-    const i = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(i);
+    const tick = () => { if (!document.hidden) setNow(Date.now()); };
+    const i = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(i); document.removeEventListener('visibilitychange', tick); };
   }, []);
 
   const ready = now !== null;
@@ -57,6 +62,7 @@ export default function Hero({ name, team, live, tasks, doneKey, actions }: Prop
   const upcoming = open.filter((t) => endOf(t.due) >= n).sort((a, b) => a.due.localeCompare(b.due));
   const overdue = open.filter((t) => endOf(t.due) < n).length;
   const target = upcoming.find((t) => t.id === pick) ?? upcoming[0];
+  const shown = all ? upcoming : upcoming.slice(0, LIMIT);
 
   let left = 0, pct = 0, tone: keyof typeof TONE = 'ok';
   if (target) {
@@ -78,33 +84,41 @@ export default function Hero({ name, team, live, tasks, doneKey, actions }: Prop
   };
 
   return (
-    <header className="a-rise relative overflow-hidden rounded-3xl border border-ink/10 bg-gradient-to-br from-moss/15 via-card to-accent/10 p-4 shadow-sm sm:p-6">
-      {/* Latar bergerak */}
-      <div aria-hidden className="a-float pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-moss/25 blur-3xl" />
-      <div aria-hidden className="a-float pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-accent/20 blur-3xl [animation-delay:-4s]" />
+    <header className="a-rise relative isolate overflow-hidden rounded-3xl border border-ink/10 bg-gradient-to-br from-moss/15 via-card to-accent/10 p-4 shadow-sm sm:p-6">
+      {/* Latar statis (tanpa blur / animasi) supaya ringan */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10"
+        style={{
+          background:
+            'radial-gradient(50% 80% at 100% 0%, rgb(var(--moss,60 110 80)/.18), transparent 65%), radial-gradient(45% 70% at 0% 100%, rgb(var(--accent,245 158 11)/.14), transparent 65%)',
+        }}
+      />
 
-      <div className="relative space-y-5">
-        {/* Baris atas: identitas + aksi */}
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-moss/15 text-moss ring-1 ring-moss/20">
-            {team ? <FiUsers size={20} /> : <FiUser size={20} />}
-          </span>
-          <div className="min-w-0">
-            <h1 className="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl">{name}</h1>
-            <p className="flex items-center gap-1.5 text-xs text-ink/50" title={live ? 'Terhubung real-time' : 'Menyambung ulang...'}>
-              <span className="relative flex h-1.5 w-1.5">
-                {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-moss opacity-60" />}
-                <span className={`relative inline-flex h-1.5 w-1.5 rounded-full transition-colors ${live ? 'bg-moss' : 'bg-ink/30'}`} />
-              </span>
-              {live ? 'Tersinkron langsung' : 'Menyambung ulang...'}
-            </p>
+      <div className="relative space-y-4 sm:space-y-5">
+        {/* Baris atas: identitas + aksi (di HP aksi turun ke baris sendiri) */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+          <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-moss/15 text-moss ring-1 ring-moss/20">
+              {team ? <FiUsers size={20} /> : <FiUser size={20} />}
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate font-display text-xl font-semibold tracking-tight sm:text-2xl md:text-3xl">{name}</h1>
+              <p className="flex items-center gap-1.5 text-xs text-ink/50" title={live ? 'Terhubung real-time' : 'Menyambung ulang...'}>
+                <span className="relative flex h-1.5 w-1.5">
+                  {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-moss opacity-60" />}
+                  <span className={`relative inline-flex h-1.5 w-1.5 rounded-full transition-colors ${live ? 'bg-moss' : 'bg-ink/30'}`} />
+                </span>
+                {live ? 'Tersinkron langsung' : 'Menyambung ulang...'}
+              </p>
+            </div>
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">{actions}</div>
+          {actions && <div className="flex w-full flex-wrap items-center gap-1.5 sm:ml-auto sm:w-auto sm:justify-end">{actions}</div>}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           {/* Jam & tanggal sekarang */}
-          <div className="a-rise rounded-2xl border border-ink/10 bg-card/70 p-4 backdrop-blur sm:p-5" style={{ animationDelay: '80ms' }}>
+          <div className="a-rise rounded-2xl border border-ink/10 bg-card/80 p-4 sm:p-5" style={{ animationDelay: '80ms' }}>
             <p className="flex items-center gap-1.5 text-xs text-ink/50">
               <FiClock size={13} />{ready ? greet(d.getHours()) : 'Memuat waktu...'}
             </p>
@@ -126,8 +140,11 @@ export default function Hero({ name, team, live, tasks, doneKey, actions }: Prop
             </p>
           </div>
 
-          {/* Hitung mundur ke tenggat */}
-          <div className="a-rise rounded-2xl border border-ink/10 bg-card/70 p-4 backdrop-blur sm:p-5" style={{ animationDelay: '160ms' }}>
+          {/* Hitung mundur ke tenggat (garis tepi mengikuti tingkat urgensi) */}
+          <div
+            className={`a-rise rounded-2xl border bg-card/80 p-4 transition-colors duration-500 sm:p-5 ${ready && target ? T_.line : 'border-ink/10'}`}
+            style={{ animationDelay: '160ms' }}
+          >
             {!ready ? (
               <div className="h-32 animate-pulse rounded-xl bg-ink/5" />
             ) : !target ? (
@@ -142,7 +159,7 @@ export default function Hero({ name, team, live, tasks, doneKey, actions }: Prop
               <div className="space-y-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div key={target.id} className="a-fade min-w-0">
-                    <p className="text-xs text-ink/50">Menuju tenggat</p>
+                    <p className="text-xs text-ink/50">Menuju tenggat · {short(target.due)}</p>
                     <p className="truncate font-medium" title={target.title}>{target.title}</p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors duration-500 ${T_.soft} ${T_.text}`}>
@@ -150,7 +167,7 @@ export default function Hero({ name, team, live, tasks, doneKey, actions }: Prop
                   </span>
                 </div>
 
-                <div className={`grid grid-cols-4 gap-2 ${T_.text}`}>
+                <div className={`grid grid-cols-4 gap-1.5 sm:gap-2 ${T_.text}`}>
                   <Unit v={dd} l="hari" cls={T_.line} />
                   <Unit v={hh} l="jam" cls={T_.line} />
                   <Unit v={mm} l="menit" cls={T_.line} />
@@ -164,10 +181,10 @@ export default function Hero({ name, team, live, tasks, doneKey, actions }: Prop
                       <span className="a-sheen absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent" />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-ink/50">
-                    <span>{target.start ? `Mulai ${short(target.start)}` : 'Sekarang'}</span>
-                    <span className={`font-mono ${T_.text}`}>{Math.round(pct)}% waktu terpakai</span>
-                    <span>Tenggat {short(target.due)}</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-ink/50">
+                    <span className="truncate">{target.start ? `Mulai ${short(target.start)}` : 'Sekarang'}</span>
+                    <span className={`shrink-0 font-mono ${T_.text}`}>{Math.round(pct)}% waktu terpakai</span>
+                    <span className="hidden truncate sm:inline">Tenggat {short(target.due)}</span>
                   </div>
                 </div>
               </div>
@@ -175,30 +192,41 @@ export default function Hero({ name, team, live, tasks, doneKey, actions }: Prop
           </div>
         </div>
 
-        {/* Chip: pilih tenggat lain */}
+        {/* Chip: pilih tenggat lain. HP: satu baris yang bisa digeser. Layar lebar: membungkus. Lebih dari 10 diringkas "+N lagi" */}
         {ready && (upcoming.length > 1 || overdue > 0) && (
-          <div className="a-fade flex flex-wrap items-center gap-2">
+          <div className="a-fade -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
             {overdue > 0 && (
-              <span className="flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-500">
+              <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-500">
                 <FiAlertTriangle size={13} />{overdue} terlambat
               </span>
             )}
-            {upcoming.slice(0, 5).map((t) => {
+            {shown.map((t) => {
               const on = target?.id === t.id;
               return (
                 <button
                   key={t.id}
                   onClick={() => setPick(t.id)}
                   aria-pressed={on}
-                  className={`flex max-w-[14rem] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-all duration-200 active:scale-95 ${
+                  title={`${t.title} · tenggat ${short(t.due)}`}
+                  className={`flex min-h-8 max-w-[12rem] shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-all duration-200 active:scale-95 sm:max-w-[16rem] ${
                     on ? 'bg-moss text-white shadow-sm' : 'bg-ink/5 text-ink/70 hover:bg-ink/10 hover:text-ink'
                   }`}
                 >
                   <span className="truncate">{t.title}</span>
                   <span className={`shrink-0 font-mono ${on ? 'text-white/80' : 'text-ink/40'}`}>{rel(t)}</span>
+                  <span className={`hidden shrink-0 sm:inline ${on ? 'text-white/60' : 'text-ink/30'}`}>· {short(t.due)}</span>
                 </button>
               );
             })}
+            {upcoming.length > LIMIT && (
+              <button
+                onClick={() => setAll((a) => !a)}
+                aria-expanded={all}
+                className="min-h-8 shrink-0 rounded-full border border-dashed border-ink/20 px-3 py-1.5 text-xs text-ink/60 transition hover:border-moss/50 hover:bg-moss/10 hover:text-moss active:scale-95"
+              >
+                {all ? 'Ringkas' : `+${upcoming.length - LIMIT} lagi`}
+              </button>
+            )}
           </div>
         )}
       </div>

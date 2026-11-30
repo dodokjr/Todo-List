@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { FiBell, FiCheck, FiClock, FiMessageCircle, FiTrash2, FiUserPlus, FiUsers, FiX, FiInbox, FiPackage } from 'react-icons/fi';
+import { FiBell, FiCheck, FiClock, FiMessageCircle, FiTrash2, FiUserPlus, FiUsers, FiX, FiInbox, FiPackage, FiCheckSquare } from 'react-icons/fi';
 import { clearNotifs, markAllRead, markGroupRead, markRead, removeNotif, useNotifs, type Notif, type NotifKind } from '@/lib/notifs';
 import type { UpdateRow } from '@/lib/releases';
 import ReleaseCard from './ReleaseCard';
@@ -13,15 +13,17 @@ const META: Record<NotifKind, { Icon: typeof FiBell; tone: string; label: string
   chat: { Icon: FiMessageCircle, tone: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400', label: 'Chat' },
   group: { Icon: FiUsers, tone: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400', label: 'Grup' },
   friend: { Icon: FiUserPlus, tone: 'bg-sky-500/15 text-sky-600 dark:text-sky-400', label: 'Teman' },
+  task: { Icon: FiCheckSquare, tone: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400', label: 'Tugas & grup' },
   deadline: { Icon: FiClock, tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400', label: 'Tenggat' },
   release: { Icon: FiPackage, tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-400', label: 'Update aplikasi' },
   update: { Icon: FiBell, tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-400', label: 'Update' },
 };
-type Tab = 'all' | 'chat' | 'friend' | 'deadline' | 'update';
+type Tab = 'all' | 'chat' | 'friend' | 'team' | 'deadline' | 'update';
 const TABS: { id: Tab; label: string; match: (k: NotifKind) => boolean }[] = [
   { id: 'all', label: 'Semua', match: () => true },
   { id: 'chat', label: 'Chat', match: (k) => k === 'chat' || k === 'group' },
   { id: 'friend', label: 'Teman', match: (k) => k === 'friend' },
+  { id: 'team', label: 'Tim', match: (k) => k === 'task' },
   { id: 'deadline', label: 'Tenggat', match: (k) => k === 'deadline' },
   { id: 'update', label: 'Update', match: (k) => k === 'update' || k === 'release' },
 ];

@@ -11,6 +11,22 @@ const list = async <T>(q: Query): Promise<T[]> => (await q.get()).docs.map((d) =
 const first = async <T>(q: Query): Promise<T | null> => { const s = await q.limit(1).get(); return s.empty ? null : (s.docs[0].data() as T); };
 const get = async <T>(c: string, id: string): Promise<T | null> => { const d = await col(c).doc(id).get(); return d.exists ? (d.data() as T) : null; };
 const mid = (w: string, u: string) => `${w}_${u}`;
+// Firestore membatasi satu batch maksimal 500 operasi: hapus dalam potongan agar menghapus teman/grup dengan riwayat panjang tidak error
+async function wipe(q: Query) {
+  const docs = (await q.get()).docs;
+  for (let i = 0; i < docs.length; i += 400) { const b = fs().batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
+}
+// N dokumen terbaru satu percakapan. Memakai query terindeks (where + orderBy + limit) supaya riwayat panjang tetap cepat;
+// bila indeks komposit belum dibuat (Firestore menolak dengan FAILED_PRECONDITION), jatuh ke cara lama: ambil semua lalu urutkan.
+async function recent<T extends { createdAt: string }>(c: string, field: string, value: string, limit: number): Promise<T[]> {
+  try {
+    const docs = (await col(c).where(field, '==', value).orderBy('createdAt', 'desc').limit(limit).get()).docs;
+    return docs.map((d) => d.data() as T).reverse();
+  } catch (e: any) {
+    if (e?.code !== 9 && !/index/i.test(String(e?.message))) throw e;
+    return (await list<T>(col(c).where(field, '==', value))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-limit);
+  }
+}
 export const firestoreStore: Store = {
   userByEmail: (e) => first<User>(col('users').where('email', '==', e)),
   userById: (id) => get<User>('users', id),
@@ -28,9 +44,8 @@ export const firestoreStore: Store = {
   },
   updateWorkspace: async (id, p) => { await col('workspaces').doc(id).update(p as any); },
   deleteWorkspace: async (id) => {
-    const b = fs().batch();
-    for (const c of ['tasks', 'members', 'events', 'requests', 'messages']) (await col(c).where('workspaceId', '==', id).get()).docs.forEach((d) => b.delete(d.ref));
-    b.delete(col('workspaces').doc(id)); await b.commit();
+    for (const c of ['tasks', 'members', 'events', 'requests', 'messages']) await wipe(col(c).where('workspaceId', '==', id));
+    await col('workspaces').doc(id).delete();
   },
   memberRole: async (w, u) => { const m = await get<Member>('members', mid(w, u)); return m ? m.role || 'member' : null; },
   listMembers: (w) => list<Member>(col('members').where('workspaceId', '==', w)),
@@ -41,7 +56,7 @@ export const firestoreStore: Store = {
   listEvents: async (w) => (await list<Ev>(col('events').where('workspaceId', '==', w))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   dueTasks: async (up) => (await list<Task>(col('tasks').where('due', '>=', '2000-01-01').where('due', '<=', up))).filter((t) => t.status !== 'done' && t.reminded !== '1'),
   addMessage: async (m) => { await col('messages').doc(m.id).set(m); },
-  listMessages: async (w, limit = 100) => (await list<Message>(col('messages').where('workspaceId', '==', w))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-limit),
+  listMessages: (w, limit = 100) => recent<Message>('messages', 'workspaceId', w, limit),
   messageById: (id) => get<Message>('messages', id),
   deleteMessage: async (id) => { await col('messages').doc(id).delete(); },
   createRequest: async (r) => { await col('requests').doc(r.id).set(r); },
@@ -70,11 +85,11 @@ export const firestoreStore: Store = {
   updateContact: async (id, p) => { await col('contacts').doc(id).update(p as any); },
   deleteContact: async (id) => { await col('contacts').doc(id).delete(); },
   addDM: async (m) => { await col('dms').doc(m.id).set(m); },
-  listDMs: async (cid, limit = 100) => (await list<DM>(col('dms').where('contactId', '==', cid))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-limit),
+  listDMs: (cid, limit = 100) => recent<DM>('dms', 'contactId', cid, limit),
   dmsOf: async (u) => { const [a, b] = await Promise.all([list<DM>(col('dms').where('from', '==', u)), list<DM>(col('dms').where('to', '==', u))]); return [...a, ...b].sort((x, y) => x.createdAt.localeCompare(y.createdAt)); },
   dmById: (id) => get<DM>('dms', id),
   deleteDM: async (id) => { await col('dms').doc(id).delete(); },
-  deleteDMsOf: async (cid) => { const b = fs().batch(); (await col('dms').where('contactId', '==', cid).get()).docs.forEach((d) => b.delete(d.ref)); await b.commit(); },
+  deleteDMsOf: (cid) => wipe(col('dms').where('contactId', '==', cid)),
   listTasks: async (w) => (await list<Task>(col('tasks').where('workspaceId', '==', w))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   taskById: (id) => get<Task>('tasks', id),
   createTask: async (t) => { await col('tasks').doc(t.id).set(t); },

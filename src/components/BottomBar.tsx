@@ -38,6 +38,9 @@ const PLACEHOLDER: Record<Scope, string> = {
   account: 'Pengaturan akun…',
 };
 
+// 1..99, lebih dari itu jadi "99+"
+const cap = (n: number) => (n > 99 ? '99+' : String(n));
+
 function toggleTheme() {
   const dark = document.documentElement.classList.toggle('dark');
   try {
@@ -64,13 +67,16 @@ const CSS = `
 @keyframes badge-pop{from{transform:scale(0)}to{transform:scale(1)}}
 .badge-pop{animation:badge-pop .5s .9s cubic-bezier(.34,1.56,.64,1) both}
 
+@keyframes badge-beat{0%,100%{box-shadow:0 0 0 0 rgb(244 63 94/.55)}60%{box-shadow:0 0 0 5px rgb(244 63 94/0)}}
+.badge-beat{animation:badge-beat 2.2s ease-out infinite}
+
 @keyframes menu-in{from{opacity:0;transform:translateY(12px) scale(.88)}to{opacity:1;transform:none}}
 .menu-in{animation:menu-in .38s cubic-bezier(.34,1.56,.64,1) both}
 @keyframes menu-row{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
 .menu-row{animation:menu-row .4s cubic-bezier(.2,.8,.2,1) both}
 
 @media (prefers-reduced-motion:reduce){
-  .dock-in,.dock-pop,.icon-bounce,.fab-ping,.badge-pop,.menu-in,.menu-row,.fab:hover .fab-icon{animation:none!important}
+  .dock-in,.dock-pop,.icon-bounce,.fab-ping,.badge-pop,.badge-beat,.menu-in,.menu-row,.fab:hover .fab-icon{animation:none!important}
 }
 `;
 
@@ -79,13 +85,15 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<Scope>('all');
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(false); // tersembunyi karena scroll ke bawah
+  const [typing, setTyping] = useState(false); // tersembunyi saat mengetik di HP (keyboard layar terbuka)
   const [av, setAv] = useState(0);
   const [menu, setMenu] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [chat, setChat] = useState(0); // pesan belum dibaca + permintaan teman masuk
   const notifUnread = useNotifs(uid).filter((n) => !n.read).length; // notifikasi belum dibaca (halaman Notifikasi)
+  const away = hidden || typing;
 
   // Lencana Chat: ambil angka dari server dan perbarui saat ada kejadian real-time
   useEffect(() => {
@@ -183,6 +191,25 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Di layar HP: sembunyi saat mengetik supaya tidak menumpuk di atas keyboard layar
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const isField = (t: EventTarget | null) => {
+      const el = t as HTMLInputElement | null;
+      if (!el || !el.tagName) return false;
+      if (el.tagName === 'TEXTAREA' || el.isContentEditable) return true;
+      return el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(el.type);
+    };
+    const inn = (e: FocusEvent) => { if (mq.matches && isField(e.target)) setTyping(true); };
+    const out = () => setTyping(false);
+    document.addEventListener('focusin', inn);
+    document.addEventListener('focusout', out);
+    return () => {
+      document.removeEventListener('focusin', inn);
+      document.removeEventListener('focusout', out);
+    };
+  }, []);
+
   // Tutup palet saat pindah halaman
   useEffect(() => {
     setOpen(false);
@@ -190,8 +217,8 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
   }, [pathname]);
 
   useEffect(() => {
-    if (hidden) setMenu(false);
-  }, [hidden]);
+    if (away) setMenu(false);
+  }, [away]);
 
   const items = useMemo<Cmd[]>(() => {
     const all: Cmd[] = [
@@ -285,30 +312,32 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
 
       <nav
         aria-label="Navigasi utama"
-        className={`fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] ${hidden ? 'translate-y-[140%]' : ''}`}
+        className={`fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] [@media(max-height:480px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))] ${away ? 'pointer-events-none translate-y-[140%]' : ''}`}
       >
-        <div className="dock-in relative w-full max-w-lg rounded-[1.75rem] border border-ink/10 bg-card/80 shadow-[0_16px_48px_-12px] shadow-black/40 backdrop-blur-xl">
+        <div className="dock-in relative w-full max-w-lg rounded-[1.75rem] border border-ink/10 bg-card/95 shadow-[0_16px_48px_-12px] shadow-black/40 backdrop-blur-xl supports-[backdrop-filter]:bg-card/80 md:max-w-xl">
           {/* garis cahaya tipis di tepi atas */}
           <span aria-hidden className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-moss/60 to-transparent" />
 
-          <div className="relative grid grid-cols-5 items-end px-1.5 pb-1.5 pt-2">
+          <div className="relative grid grid-cols-5 items-end px-1.5 pb-1.5 pt-2 [@media(max-height:480px)]:pt-1.5">
             {/* pil yang meluncur ke menu aktif */}
             <span
               aria-hidden
-              className="pointer-events-none absolute bottom-1.5 top-2 rounded-2xl bg-moss/15 ring-1 ring-moss/25 transition-[left,opacity] duration-500 ease-[cubic-bezier(.34,1.4,.64,1)]"
+              className="pointer-events-none absolute bottom-1.5 top-2 rounded-2xl bg-gradient-to-b from-moss/25 to-moss/10 ring-1 ring-moss/25 transition-[left,opacity] duration-500 ease-[cubic-bezier(.34,1.4,.64,1)] [@media(max-height:480px)]:top-1.5"
               style={{
                 width: 'calc((100% - 0.75rem) / 5)',
                 left: `calc(0.375rem + ${Math.max(pillIdx, 0)} * (100% - 0.75rem) / 5)`,
                 opacity: pillIdx < 0 ? 0 : 1,
               }}
-            />
+            >
+              <span className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-moss" />
+            </span>
 
             <Item i={0} active={activeIdx === 0} label="Beranda" href={HOME_HREF}>
-              <FiHome size={20} />
+              <FiHome className="h-5 w-5 sm:h-[22px] sm:w-[22px]" />
             </Item>
 
             <Item i={1} active={activeIdx === 1} label="Chat" badge={chat} href={CHAT_HREF}>
-              <FiMessageCircle size={20} />
+              <FiMessageCircle className="h-5 w-5 sm:h-[22px] sm:w-[22px]" />
             </Item>
 
             {/* Tombol tengah: pencarian / palet perintah */}
@@ -316,16 +345,17 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
               <button
                 onClick={() => show('all')}
                 aria-label="Buka pencarian dan perintah"
-                className="fab group relative -mt-8 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-b from-moss to-moss text-white shadow-[0_10px_24px_-6px] shadow-moss/70 ring-4 ring-card transition duration-300 hover:-translate-y-1 hover:shadow-[0_16px_30px_-6px] hover:shadow-moss/80 active:translate-y-0 active:scale-95 focus-visible:outline-none focus-visible:ring-moss/40"
+                title="Cari (Ctrl K)"
+                className="fab group relative -mt-8 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-b from-moss to-moss text-white shadow-[0_10px_24px_-6px] shadow-moss/70 ring-4 ring-card transition duration-300 hover:-translate-y-1 hover:shadow-[0_16px_30px_-6px] hover:shadow-moss/80 active:translate-y-0 active:scale-95 focus-visible:outline-none focus-visible:ring-moss/40 sm:h-[3.75rem] sm:w-[3.75rem] [@media(max-height:480px)]:-mt-5 [@media(max-height:480px)]:h-11 [@media(max-height:480px)]:w-11"
               >
                 <span aria-hidden className="fab-ping pointer-events-none absolute inset-0 rounded-2xl border-2 border-moss" />
                 <FiSearch size={22} className="fab-icon" />
               </button>
-              <span className="mt-1 text-[10px] font-medium text-ink/60">Cari</span>
+              <span className="mt-1 text-[10px] font-medium text-ink/60 sm:text-[11px]">Cari</span>
             </div>
 
             <Item i={3} active={activeIdx === 3} label="Aplikasi" badge={pending} href={APPS_HREF}>
-              <FiGrid size={20} />
+              <FiGrid className="h-5 w-5 sm:h-[22px] sm:w-[22px]" />
             </Item>
 
             <div ref={menuRef} className="relative">
@@ -333,7 +363,7 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
                 <div
                   role="menu"
                   aria-label="Menu akun"
-                  className="menu-in absolute bottom-full right-0 z-10 mb-4 w-60 origin-bottom-right rounded-2xl border border-ink/10 bg-card p-1.5 shadow-[0_20px_50px_-12px] shadow-black/50"
+                  className="menu-in absolute bottom-full right-0 z-10 mb-4 w-[min(15rem,calc(100vw-1.5rem))] origin-bottom-right rounded-2xl border border-ink/10 bg-card p-1.5 shadow-[0_20px_50px_-12px] shadow-black/50"
                 >
                   <div className="flex items-center gap-3 px-3 py-2.5">
                     <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${AVATARS[av]}`}>{initial}</span>
@@ -350,11 +380,11 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
                     href={NOTIF_HREF}
                     onClick={() => setMenu(false)}
                     style={{ animationDelay: '50ms' }}
-                    className="menu-row group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50"
+                    className="menu-row group flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50 sm:py-2.5"
                   >
                     <FiBell className="transition-transform duration-300 group-hover:rotate-12" />
                     Notifikasi
-                    {notifUnread > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white">{notifUnread > 99 ? '99+' : notifUnread}</span>}
+                    {notifUnread > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold tabular-nums text-white">{cap(notifUnread)}</span>}
                   </Link>
 
                   <Link
@@ -362,7 +392,7 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
                     href={SETTINGS_HREF}
                     onClick={() => setMenu(false)}
                     style={{ animationDelay: '70ms' }}
-                    className="menu-row group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50"
+                    className="menu-row group flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50 sm:py-2.5"
                   >
                     <FiSettings className="transition-transform duration-500 group-hover:rotate-90" />
                     Pengaturan profil
@@ -372,7 +402,7 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
                     role="menuitem"
                     onClick={toggleTheme}
                     style={{ animationDelay: '100ms' }}
-                    className="menu-row group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50"
+                    className="menu-row group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition-colors duration-200 hover:bg-moss/10 hover:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50 sm:py-2.5"
                   >
                     <span className="relative grid h-4 w-4 place-items-center">
                       <FiMoon className="absolute transition-all duration-500 dark:-rotate-90 dark:scale-0 dark:opacity-0" />
@@ -386,7 +416,7 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
                     onClick={logout}
                     disabled={leaving}
                     style={{ animationDelay: '130ms' }}
-                    className="menu-row group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-rose-500 transition-colors duration-200 hover:bg-rose-500/10 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+                    className="menu-row group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-rose-500 transition-colors duration-200 hover:bg-rose-500/10 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 sm:py-2.5"
                   >
                     <FiLogOut className="transition-transform duration-300 group-hover:translate-x-0.5" />
                     {leaving ? 'Keluar…' : 'Keluar'}
@@ -430,7 +460,7 @@ function Item({
   href?: string;
   onClick?: () => void;
 }) {
-  const cls = `dock-pop group relative flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-[10px] transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/60 ${
+  const cls = `dock-pop group relative flex min-h-[3rem] w-full flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[10px] transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/60 sm:text-[11px] ${
     active ? 'font-semibold text-moss' : 'font-medium text-ink/60 hover:bg-moss/10 hover:text-moss'
   }`;
   const style = { animationDelay: `${250 + i * 70}ms` };
@@ -444,8 +474,8 @@ function Item({
       >
         {children}
         {!!badge && (
-          <span className="badge-pop absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-moss px-1 text-[9px] font-bold leading-none text-white ring-2 ring-card">
-            {badge}
+          <span className="badge-pop badge-beat absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold leading-none tabular-nums text-white ring-2 ring-card">
+            {cap(badge)}
           </span>
         )}
       </span>
@@ -454,11 +484,11 @@ function Item({
   );
 
   return href ? (
-    <Link href={href} className={cls} style={style} aria-current={active ? 'page' : undefined}>
+    <Link href={href} className={cls} style={style} title={label} aria-current={active ? 'page' : undefined}>
       {inner}
     </Link>
   ) : (
-    <button onClick={onClick} className={cls} style={style}>
+    <button onClick={onClick} className={cls} style={style} title={label} aria-label={label}>
       {inner}
     </button>
   );

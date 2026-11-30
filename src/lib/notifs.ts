@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 // Riwayat notifikasi (chat, grup, teman, tenggat, update). Disimpan di perangkat (localStorage) per pengguna,
 // maksimal 100 terbaru. Yang tercatat: notifikasi yang masuk selama aplikasi terbuka.
-export type NotifKind = 'chat' | 'group' | 'friend' | 'deadline' | 'update' | 'release'; // release = catatan pembaruan aplikasi
+export type NotifKind = 'chat' | 'group' | 'friend' | 'task' | 'deadline' | 'update' | 'release'; // task = tugas & keanggotaan grup; release = catatan pembaruan aplikasi
 export type Notif = { id: string; kind: NotifKind; title: string; body: string; href?: string; at: number; read: boolean; group?: string };
 export type NewNotif = Omit<Notif, 'id' | 'at' | 'read'> & { id?: string };
 export const NOTIFS_EVENT = 'tf-notifs';

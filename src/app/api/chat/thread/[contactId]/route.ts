@@ -22,9 +22,11 @@ export async function POST(req: Request, { params }: P) {
   const b = await req.json().catch(() => ({})); const text = String(b.text || '').trim().slice(0, 1000);
   if (!text) return err('Pesan kosong');
   const m = { id: nanoid(), contactId: c.id, from: me, to: peerOf(c, me), text, createdAt: new Date().toISOString() };
-  await db.addDM(m);
-  const out = dmView(m, (await db.userById(me))?.name || '?');
-  ping(m.to, 'dm+', out); ping(me, 'dm+', out); return NextResponse.json(out);
+  // Simpan dan ambil nama pengirim bersamaan, lalu langsung teruskan ke kedua pihak (lebih cepat dari berurutan)
+  const [, self] = await Promise.all([db.addDM(m), db.userById(me)]);
+  const out = dmView(m, self?.name || '?');
+  ping(m.to, 'typing', { contactId: c.id, on: false }); // pesan terkirim = lawan bicara berhenti mengetik
+  ping(m.to, 'dm', out); ping(me, 'dm', out); return NextResponse.json(out);
 }
 // Tandai percakapan sudah dibaca (lawan bicara diberi tahu real-time agar pesannya bercentang biru)
 export async function PATCH(_: Request, { params }: P) {
@@ -32,7 +34,7 @@ export async function PATCH(_: Request, { params }: P) {
   const at = new Date().toISOString();
   await db.updateContact(c.id, c.userA === me ? { seenA: at } : { seenB: at });
   ping(me, 'seen', { contactId: c.id });
-  ping(peerOf(c, me), 'read+', { contactId: c.id, at }); // pengirim langsung melihat centang biru
+  ping(peerOf(c, me), 'read', { contactId: c.id, at }); // pengirim langsung melihat centang biru
   return NextResponse.json({ ok: 1 });
 }
 // Hapus pesan milik sendiri {id}
@@ -41,6 +43,6 @@ export async function DELETE(req: Request, { params }: P) {
   const { id } = await req.json().catch(() => ({})); const m = await db.dmById(String(id));
   if (!m || m.contactId !== c.id) return err('Pesan tidak ditemukan', 404);
   if (m.from !== me) return err('Hanya bisa menghapus pesanmu sendiri', 403);
-  await db.deleteDM(m.id); const d = { contactId: c.id, id: m.id }; ping(m.to, 'dmx+', d); ping(me, 'dmx+', d);
+  await db.deleteDM(m.id); const d = { contactId: c.id, id: m.id }; ping(m.to, 'dmx', d); ping(me, 'dmx', d);
   return NextResponse.json({ ok: 1 });
 }

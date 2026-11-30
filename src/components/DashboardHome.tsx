@@ -17,7 +17,7 @@ type Filter = 'all' | 'personal' | 'team';
 type Busy = null | 'create' | 'join' | string;
 
 const CSS = `
-@keyframes dh-rise{from{opacity:0;transform:translateY(22px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes dh-rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
 .dh-rise{opacity:0;animation:dh-rise .8s cubic-bezier(.2,.8,.2,1) forwards}
 
 /* muncul saat di-scroll (fallback: muncul saat dimuat) */
@@ -26,10 +26,10 @@ const CSS = `
   .dh-view{opacity:1;animation:dh-rise linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
 }
 
-@keyframes dh-card{from{opacity:0;transform:translateY(30px) scale(.94);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes dh-card{from{opacity:0;transform:translateY(30px) scale(.94)}to{opacity:1;transform:none}}
 .dh-card{opacity:0;animation:dh-card .75s cubic-bezier(.34,1.3,.64,1) forwards}
 
-@keyframes dh-word{from{opacity:0;transform:translateY(.5em) rotate(2deg);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes dh-word{from{opacity:0;transform:translateY(.5em) rotate(2deg)}to{opacity:1;transform:none}}
 .dh-word{display:inline-block;opacity:0;animation:dh-word .7s cubic-bezier(.2,.8,.2,1) forwards}
 
 @keyframes dh-float{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-18px,14px) scale(1.12)}}
@@ -51,7 +51,7 @@ const CSS = `
 .dh-pop{animation:dh-pop .45s cubic-bezier(.34,1.56,.64,1) both}
 
 @keyframes dh-shine{to{background-position:-200% 0}}
-.dh-shine{background-size:200% 100%;animation:dh-shine 6s linear infinite}
+.dh-shine{background-size:200% 100%;animation:dh-shine 5s ease-in-out 2}
 
 @keyframes dh-ping{0%{box-shadow:0 0 0 0 rgb(var(--moss,60 110 80)/.55)}100%{box-shadow:0 0 0 8px transparent}}
 .dh-ping{animation:dh-ping 1.8s ease-out infinite}
@@ -64,6 +64,9 @@ const CSS = `
 .dh-skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgb(var(--ink,20 20 20)/.08),transparent);animation:dh-skel 1.4s infinite}
 
 .dh-dots{background-image:radial-gradient(rgb(var(--ink,20 20 20)/.13) 1px,transparent 1px);background-size:20px 20px;mask-image:radial-gradient(ellipse at 80% 0%,#000 10%,transparent 70%);-webkit-mask-image:radial-gradient(ellipse at 80% 0%,#000 10%,transparent 70%)}
+
+/* latar hero: gradien statis, tanpa blur dan tanpa animasi */
+.dh-aurora{background:radial-gradient(55% 90% at 100% 0%,rgb(var(--moss,60 110 80)/.2),transparent 65%),radial-gradient(45% 80% at 25% 115%,rgb(var(--accent,245 158 11)/.16),transparent 65%),radial-gradient(40% 70% at 0% 100%,rgb(14 165 233/.1),transparent 70%)}
 
 /* cahaya mengikuti kursor + miring 3D */
 .dh-spot{position:relative}
@@ -89,6 +92,8 @@ const TONES = [
 
 const hash = (s: string) => [...s].reduce((a, c) => a + c.charCodeAt(0), 0);
 const isTeam = (w: Ws) => w.type === 'team';
+// Jumlah anggota: tampil "10+" bila lebih dari 10
+const many = (n: number) => (n > 10 ? '10+' : String(n));
 // Folder pribadi selalu hijau, folder tim dapat warna dari ID-nya
 const toneOf = (w: Ws) => (isTeam(w) ? TONES[(hash(w.id) % 4) + 1] : TONES[0]);
 
@@ -113,6 +118,7 @@ const unTilt = (e: RMouse<HTMLElement>) => {
 function CountUp({ to }: { to: number }) {
   const [n, setN] = useState(0);
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setN(to); return; }
     let raf = 0;
     const t0 = performance.now();
     const step = (t: number) => {
@@ -255,7 +261,7 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
   }, []);
 
   const sorted = useMemo(
-    () => [...folders].sort((a, b) => Number(isTeam(a)) - Number(isTeam(b)) || a.name.localeCompare(b.name, 'id')),
+    () => [...folders].sort((a, b) => Number(isTeam(b)) - Number(isTeam(a)) || a.name.localeCompare(b.name, 'id')),
     [folders],
   );
   const teams = folders.filter(isTeam).length;
@@ -334,19 +340,18 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
       {/* Sapaan */}
-      <header className="dh-rise relative isolate overflow-hidden rounded-[2rem] border border-ink/10 bg-card p-6 shadow-[0_14px_40px_-18px] shadow-black/30 md:p-8">
-        <div aria-hidden className="dh-dots absolute inset-0 -z-10" />
-        <div aria-hidden className="dh-float pointer-events-none absolute -right-10 -top-12 -z-10 h-60 w-60 rounded-full bg-moss/25 blur-3xl" />
-        <div aria-hidden className="dh-float pointer-events-none absolute -bottom-16 left-1/3 -z-10 h-44 w-44 rounded-full bg-accent/30 blur-3xl [animation-delay:-4s]" />
-        <div aria-hidden className="dh-float pointer-events-none absolute -bottom-10 -left-10 -z-10 h-40 w-40 rounded-full bg-sky-500/15 blur-3xl [animation-delay:-7s]" />
+      <header className="dh-rise relative isolate overflow-hidden rounded-3xl border border-ink/10 bg-card p-5 shadow-[0_14px_40px_-18px] shadow-black/30 sm:rounded-[2rem] sm:p-6 md:p-8">
+        {/* latar statis (tanpa blur / animasi) supaya ringan */}
+        <div aria-hidden className="dh-aurora pointer-events-none absolute inset-0 -z-10" />
+        <div aria-hidden className="dh-dots pointer-events-none absolute inset-0 -z-10" />
 
-        <div className="relative flex flex-wrap items-end justify-between gap-6">
+        <div className="relative flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-6">
           <div className="min-w-0">
-            <p className="inline-flex h-7 items-center gap-2 rounded-full border border-ink/10 bg-paper/70 px-3 text-sm capitalize text-ink/70 backdrop-blur">
+            <p className="inline-flex h-7 items-center gap-2 rounded-full border border-ink/10 bg-paper/80 px-3 text-xs capitalize text-ink/70 sm:text-sm">
               <span className="dh-ping h-2 w-2 rounded-full bg-moss" />
-              {today || '\u00A0'}
+              {today || ' '}
             </p>
-            <h1 key={greet} className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tight md:text-5xl">
+            <h1 key={greet} className="mt-3 font-display text-3xl font-semibold leading-[1.08] tracking-tight [text-wrap:balance] sm:text-4xl md:text-5xl">
               {greetWords.map((w, i) => {
                 const last = i === greetWords.length - 1;
                 return (
@@ -356,12 +361,13 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
                 );
               })}
             </h1>
-            <p className="dh-rise mt-3 max-w-md text-ink/65" style={{ animationDelay: '500ms' }}>
+            <p className="dh-rise mt-2 max-w-md text-sm text-ink/65 sm:mt-3 sm:text-base" style={{ animationDelay: '500ms' }}>
               {folders.length > 0 ? 'Pilih folder untuk mulai bekerja, atau buat dan gabung folder baru.' : 'Buat folder pertamamu, atau gabung lewat ID tim.'}
             </p>
           </div>
 
-          <dl className="flex gap-3">
+          {/* HP: 3 kolom selebar layar. Layar lebar: berjejer di kanan */}
+          <dl className="grid grid-cols-3 gap-2.5 sm:gap-3 md:flex">
             {(
               [
                 ['Folder', folders.length, FiFolder],
@@ -371,21 +377,21 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
             ).map(([label, n, I], i) => (
               <div
                 key={label}
-                className="dh-card group min-w-[4.75rem] rounded-2xl bg-paper/70 px-4 py-2.5 ring-1 ring-moss/15 backdrop-blur transition duration-300 hover:-translate-y-1 hover:bg-moss/10 hover:ring-moss/40"
+                className="dh-card group min-w-0 rounded-2xl bg-paper/80 px-3 py-2.5 ring-1 ring-moss/15 transition duration-300 hover:-translate-y-1 hover:bg-moss/10 hover:ring-moss/40 sm:px-4 md:min-w-[4.75rem]"
                 style={{ animationDelay: `${300 + i * 90}ms` }}
               >
                 <I size={14} className="mb-1 text-moss/70 transition duration-300 group-hover:-rotate-12 group-hover:scale-125" />
-                <dd className="font-display text-2xl font-semibold text-moss">
+                <dd className="font-display text-xl font-semibold text-moss sm:text-2xl">
                   <CountUp to={n} />
                 </dd>
-                <dt className="text-[11px] text-ink/60">{label}</dt>
+                <dt className="truncate text-[11px] text-ink/60">{label}</dt>
               </div>
             ))}
           </dl>
         </div>
 
         {/* Waktu perangkat + cuaca di lokasi pengguna */}
-        <div className="relative mt-6 grid gap-3 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+        <div className="relative mt-5 grid gap-3 sm:mt-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
           <LiveClock delay={420} />
           <WeatherCard delay={520} />
         </div>
@@ -607,7 +613,7 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${t.soft} ${t.text}`}>
                         {isTeam(w) ? <FiUsers size={12} /> : <FiUser size={12} />}
-                        {isTeam(w) ? (w.members != null ? `Tim · ${w.members} anggota` : 'Tim') : 'Pribadi'}
+                        {isTeam(w) ? (w.members != null ? `Tim · ${many(w.members)} anggota` : 'Tim') : 'Pribadi'}
                       </span>
 
                       {isTeam(w) && (
@@ -705,7 +711,7 @@ export default function DashboardHome({ name, folders, requests = [] }: { name: 
                         <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${t.soft} ${t.text} transition duration-300 group-hover:-rotate-6 group-hover:scale-110`}><FiGlobe size={20} /></span>
                         <div className="min-w-0">
                           <h3 className="truncate font-display text-lg font-semibold">{g.name}</h3>
-                          <p className="flex items-center gap-1.5 text-xs text-ink/55"><FiUsers size={12} />{g.members} anggota</p>
+                          <p className="flex items-center gap-1.5 text-xs text-ink/55"><FiUsers size={12} />{many(g.members)} anggota</p>
                         </div>
                       </div>
                       <p className="mt-3 line-clamp-2 flex-1 text-sm text-ink/60">{g.description || 'Belum ada deskripsi.'}</p>

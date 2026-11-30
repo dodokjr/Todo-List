@@ -7,7 +7,7 @@ import {
   FiPlus, FiTrash2, FiCopy, FiCheck, FiEdit2, FiSearch, FiX,
   FiColumns, FiBarChart2, FiCalendar, FiPieChart,
   FiMessageSquare, FiLayers, FiActivity, FiAlertCircle, FiSun, FiCheckCircle,
-  FiChevronLeft, FiChevronRight, FiGlobe, FiLock, FiRefreshCw } from 'react-icons/fi';
+  FiChevronLeft, FiChevronRight, FiGlobe, FiLock, FiRefreshCw, FiUser } from 'react-icons/fi';
 import DateField from './DateField';
 import Hero from './Hero';
 import Members, { type M } from './Members';
@@ -17,6 +17,7 @@ import Timeline from './Timeline';
 import Calendar from './Calendar';
 import Report from './Report';
 import Chat, { CHAT_EVENT } from './Chat';
+import { RESYNC_EVENT } from './PresenceBeacon';
 import type { Ev } from '@/lib/types';
 import { COLS, type T } from './t';
 
@@ -97,6 +98,8 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
   const [regen, setRegen] = useState(false);
   const [renErr, setRenErr] = useState('');
   const [saving, setSaving] = useState(false);
+  const [visNow, setVisNow] = useState<'public' | 'private'>(ws.visibility === 'public' ? 'public' : 'private'); // visibilitas yang ditampilkan (langsung berubah saat diklik)
+  const [visBusy, setVisBusy] = useState(false);
   const [drag, setDrag] = useState<string | null>(null); // id tugas yang sedang di-drag
   const [over, setOver] = useState<string | null>(null); // kolom yang sedang disorot saat drag
   const [leaving, setLeaving] = useState<string[]>([]); // tugas yang sedang animasi keluar
@@ -115,8 +118,9 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
 
   // Real-time lewat SSE; polling 30 detik sebagai cadangan
   useEffect(() => {
-    const es = new EventSource(`/api/workspaces/${ws.id}/events`);
-    es.onopen = () => setLive(true);
+    const es = new EventSource(`/api/workspaces/${ws.id}/events`); let opened = false;
+    // Tersambung lagi setelah putus: muat ulang tugas, log, dan chat (kejadian selama terputus tidak diulang oleh server)
+    es.onopen = () => { setLive(true); if (opened) { load(); loadLog(); window.dispatchEvent(new Event(RESYNC_EVENT)); } opened = true; };
     es.onerror = () => setLive(false);
     es.onmessage = (e) => {
       if (e.data === 'ping') return;
@@ -140,6 +144,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
     return () => { delete document.body.dataset.gchat; };
   }, [view, ws.id]);
   useEffect(() => { loadLog(); }, [loadLog]);
+  useEffect(() => { setVisNow(ws.visibility === 'public' ? 'public' : 'private'); }, [ws.visibility]);
   useEffect(() => {
     if (team) fetch(`/api/workspaces/${ws.id}/members`).then((x) => (x.ok ? x.json() : [])).then(setMs);
   }, [ws.id, team, tick]);
@@ -176,7 +181,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
       requestAnimationFrame(() => setShake(true)); // mulai ulang animasi getar
       return;
     }
-    const x = await fetch(url, { method: 'POST', body: JSON.stringify({ title: title.trim(), priority: pr, due, assignee: as }) });
+    const x = await fetch(url, { method: 'POST', body: JSON.stringify({ title: title.trim(), priority: pr, due, assignee: team ? as : me }) });
     if (!x.ok) { const m = (await x.json().catch(() => ({}))).error || 'Gagal menambah tugas'; setErr(m); toast.error(m); return; }
     toast.success('Tugas ditambahkan.');
     setErr(''); setTitle(''); setDue(''); setAs(''); setTried(false); setShake(false); load();
@@ -213,6 +218,18 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
     if (!x.ok) { const m = (await x.json().catch(() => ({}))).error || 'Gagal menyimpan pengaturan'; setRenErr(m); toast.error(m); return; }
     toast.success('Pengaturan grup disimpan.');
     setRen(false); r.refresh();
+  };
+  // Ganti Privat/Publik langsung dari header. Mengirim name & description juga agar bentuknya sama dengan simpan pengaturan.
+  const setVisibility = async (v: 'public' | 'private') => {
+    if (!isAdmin || visBusy || v === visNow) return;
+    const prev = visNow;
+    setVisNow(v); setVisBusy(true);
+    try {
+      const x = await fetch('/api/workspaces/' + ws.id, { method: 'PATCH', body: JSON.stringify({ name: ws.name, description: ws.description || '', visibility: v }) });
+      if (!x.ok) { const m = (await x.json().catch(() => ({}))).error || 'Gagal mengubah visibilitas'; setVisNow(prev); toast.error(m); }
+      else { toast.success(v === 'public' ? 'Grup kini publik: tampil di Jelajahi.' : 'Grup kini privat: hanya bisa dimasuki dengan ID.'); r.refresh(); }
+    } catch { setVisNow(prev); toast.error('Koneksi bermasalah.'); }
+    setVisBusy(false);
   };
   const regenCode = async () => {
     if (!confirm('Buat ID baru? ID lama tidak bisa dipakai lagi untuk bergabung (anggota yang sudah masuk tidak terpengaruh).')) return;
@@ -320,13 +337,41 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
                 {copied ? <FiCheck key="ok" className="a-pop text-moss" /> : <FiCopy className="text-ink/50" />}
                 <span className="text-ink/60">ID tim</span> <b>{copied ? 'Tersalin' : ws.code}</b>
               </button>
-              <span className={`a-pop flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium ring-1 backdrop-blur ${ws.visibility === 'public' ? 'bg-sky-500/10 text-sky-600 ring-sky-500/30 dark:text-sky-300' : 'bg-amber-500/10 text-amber-600 ring-amber-500/30 dark:text-amber-300'}`} title={ws.visibility === 'public' ? 'Grup publik: tampil di Jelajahi' : 'Grup privat: hanya bisa dimasuki dengan ID'}>
-                {ws.visibility === 'public' ? <FiGlobe size={14} /> : <FiLock size={14} />}
-                {ws.visibility === 'public' ? 'Publik' : 'Privat'}
-              </span>
+              {isAdmin ? (
+                /* Pemilik / admin: pengalih Privat <-> Publik */
+                <div role="radiogroup" aria-label="Visibilitas grup" aria-busy={visBusy} className="relative grid grid-cols-2 rounded-xl bg-card/70 p-0.5 text-sm ring-1 ring-ink/10">
+                  <span
+                    aria-hidden
+                    className={`pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-[0.6rem] ring-1 transition-all duration-300 ease-[cubic-bezier(.34,1.4,.64,1)] ${
+                      visNow === 'public' ? 'translate-x-full bg-sky-500/15 ring-sky-500/30' : 'bg-amber-500/15 ring-amber-500/30'
+                    }`}
+                  />
+                  {([['private', 'Privat', FiLock], ['public', 'Publik', FiGlobe]] as const).map(([v, l, I]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="radio"
+                      aria-checked={visNow === v}
+                      disabled={visBusy}
+                      onClick={() => setVisibility(v)}
+                      title={v === 'public' ? 'Publik: tampil di Jelajahi, siapa pun bisa bergabung' : 'Privat: hanya bisa dimasuki dengan ID'}
+                      className={`relative z-10 flex items-center justify-center gap-1.5 rounded-[0.6rem] px-3 py-1.5 font-medium transition-colors duration-200 active:scale-95 disabled:cursor-wait ${
+                        visNow === v ? (v === 'public' ? 'text-sky-600 dark:text-sky-300' : 'text-amber-600 dark:text-amber-300') : 'text-ink/50 hover:text-ink'
+                      }`}
+                    >
+                      <I size={14} />{l}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className={`a-pop flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium ring-1 backdrop-blur ${visNow === 'public' ? 'bg-sky-500/10 text-sky-600 ring-sky-500/30 dark:text-sky-300' : 'bg-amber-500/10 text-amber-600 ring-amber-500/30 dark:text-amber-300'}`} title={visNow === 'public' ? 'Grup publik: tampil di Jelajahi' : 'Grup privat: hanya bisa dimasuki dengan ID'}>
+                  {visNow === 'public' ? <FiGlobe size={14} /> : <FiLock size={14} />}
+                  {visNow === 'public' ? 'Publik' : 'Privat'}
+                </span>
+              )}
               {isAdmin && (
                 <>
-                  <button onClick={openRename} aria-label="Ganti nama" className="grid h-9 w-9 place-items-center rounded-xl text-ink/60 transition hover:bg-ink/10 hover:text-ink active:scale-90"><FiEdit2 /></button>
+                  <button onClick={openRename} aria-label="Ubah nama dan pengaturan grup" title="Ubah nama dan pengaturan grup" className="grid h-9 w-9 place-items-center rounded-xl text-ink/60 transition hover:bg-ink/10 hover:text-ink active:scale-90"><FiEdit2 /></button>
                   <button onClick={remove} aria-label="Hapus tim" className="grid h-9 w-9 place-items-center rounded-xl text-rose-500 transition hover:bg-rose-500/10 active:scale-90"><FiTrash2 /></button>
                 </>
               )}
@@ -400,6 +445,16 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
             onChange={setAs}
             options={[{ value: '', label: 'Pilih penanggung jawab' }, ...ms.map((m) => ({ value: m.userId, label: m.name }))]}
           />
+        )}
+        {/* Folder pribadi: penanggung jawab otomatis dirimu sendiri */}
+        {!team && (
+          <div
+            title="Penanggung jawab: kamu"
+            className="col-span-2 flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-moss/30 bg-moss/10 px-3.5 py-3 text-sm font-medium text-moss sm:col-span-1 sm:py-2.5"
+          >
+            <FiUser size={15} className="shrink-0" />
+            <span>Penanggung jawab: Kamu</span>
+          </div>
         )}
         <button className="group col-span-2 flex items-center justify-center gap-1.5 rounded-xl bg-moss px-4 py-3 text-sm font-medium text-white shadow-md shadow-moss/20 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-moss/30 active:scale-[0.97] sm:col-span-1 sm:py-2.5">
           <FiPlus className="transition-transform duration-300 group-hover:rotate-90" />Tambah

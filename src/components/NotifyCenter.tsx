@@ -1,14 +1,17 @@
 'use client';
 import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from '@/lib/toast';
 import { everyVisible } from '@/lib/visible';
-import { notifyDesktop, playSound, unlockSound, getPrefs } from '@/lib/sound';
+import { notifyDesktop, playSound, unlockSound, getPrefs, allows, registerSW } from '@/lib/sound';
 import { INBOX_EVENT } from './PresenceBeacon';
 import { NOTIFS_EVENT, addNotif, markGroupRead, unreadMessages } from '@/lib/notifs';
 import { parseChanges, type UpdateRow } from '@/lib/releases';
 
 // Pusat notifikasi: alert hijau + suara + notifikasi sistem + riwayat (halaman Notifikasi) + angka "(1)" di judul tab untuk
 //  - chat pribadi (dm+), chat grup (gchat+), permintaan/penerimaan teman (contacts+)
+//  - tugas yang diberikan/diselesaikan (task+) dan permintaan gabung grup (group+)
+// Tiap kategori bisa dimatikan di Pengaturan > Notifikasi (riwayat tetap tercatat) dan ada mode Jangan ganggu (tanpa suara & notifikasi sistem).
 //  - tenggat tugas (terlambat / hari ini / besok), dicek saat dibuka lalu tiap 10 menit selama tab terlihat
 // Dipasang di root layout (lewat GlobalRealtime), jadi alert muncul di dashboard maupun halaman website lain selama sudah login.
 // Tidak membunyikan apa pun untuk pesan yang sedang kamu lihat percakapannya (hanya nada lembut).
@@ -33,6 +36,16 @@ function announceUpdates(uid: string, list: UpdateRow[]) {
 }
 
 export default function NotifyCenter({ uid }: { uid: string }) {
+  const router = useRouter();
+
+  // Service worker untuk notifikasi sistem (wajib di Chrome Android); klik notifikasi membuka halaman tujuan di tab yang sudah ada
+  useEffect(() => {
+    registerSW();
+    if (!('serviceWorker' in navigator)) return;
+    const h = (e: MessageEvent) => { if (e.data?.type === 'tf-nav' && typeof e.data.href === 'string' && e.data.href.startsWith('/')) router.push(e.data.href); };
+    navigator.serviceWorker.addEventListener('message', h);
+    return () => navigator.serviceWorker.removeEventListener('message', h);
+  }, [router]);
 
   // Judul tab: "(1) Judul" = ada 1 pesan masuk yang belum dibaca. Tetap tampil sampai percakapannya dibuka/dibaca,
   // dan dipasang ulang otomatis saat Next.js mengganti judul ketika pindah halaman.
@@ -73,6 +86,7 @@ export default function NotifyCenter({ uid }: { uid: string }) {
           const text = String(m.text).slice(0, 120);
           const href = `/dashboard/chat?c=${m.contactId}&t=${Date.now()}`;
           addNotif(uid, { id: 'dm:' + m.id, kind: 'chat', title: m.name, body: text, href: `/dashboard/chat?c=${m.contactId}`, group: 'dm:' + m.contactId });
+          if (!allows('chat')) return; // kategori dimatikan: hanya tercatat di riwayat
           toast.chat({ sender: m.name, message: text, title: 'Pesan pribadi', href, group: 'dm:' + m.contactId, key: m.id });
           playSound('chat'); notifyDesktop(`Pesan baru dari ${m.name}`, text, 'dm:' + m.contactId, `/dashboard/chat?c=${m.contactId}`);
         } else if (d.startsWith('gchat+')) {
@@ -80,18 +94,37 @@ export default function NotifyCenter({ uid }: { uid: string }) {
           if (!document.hidden && document.body.dataset.gchat === m.wid) { playSound('soft'); return; } // chat grup ini sedang dibuka
           const text = String(m.text).slice(0, 120);
           addNotif(uid, { id: 'g:' + m.id, kind: 'group', title: `${m.name} · ${m.wsName}`, body: text, href: `/dashboard/${m.wid}?view=chat`, group: 'g:' + m.wid });
+          if (!allows('group')) return;
           toast.chat({ sender: m.name, message: text, title: `Chat grup · ${m.wsName}`, href: `/dashboard/${m.wid}?view=chat`, group: 'g:' + m.wid, key: m.id });
           playSound('chat'); notifyDesktop(`${m.wsName} · ${m.name}`, text, 'g:' + m.wid, `/dashboard/${m.wid}?view=chat`);
         } else if (d.startsWith('contacts+')) {
           const c = JSON.parse(d.slice(9));
-          if (c.kind === 'request') { addNotif(uid, { kind: 'friend', title: 'Permintaan teman', body: `${c.name} ingin berteman denganmu.`, href: '/dashboard/chat' }); toast.info(`${c.name} ingin berteman denganmu.`, 'Permintaan teman'); playSound('request'); notifyDesktop('Permintaan teman', `${c.name} ingin berteman denganmu.`, 'friend', '/dashboard/chat'); }
-          else if (c.kind === 'accepted' && c.name) { addNotif(uid, { kind: 'friend', title: 'Teman baru', body: `${c.name} menerima permintaan temanmu.`, href: '/dashboard/chat' }); toast.success(`${c.name} menerima permintaan temanmu.`); playSound('soft'); }
+          if (c.kind === 'request') { addNotif(uid, { kind: 'friend', title: 'Permintaan teman', body: `${c.name} ingin berteman denganmu.`, href: '/dashboard/chat' }); if (!allows('friend')) return; toast.info(`${c.name} ingin berteman denganmu.`, 'Permintaan teman'); playSound('request'); notifyDesktop('Permintaan teman', `${c.name} ingin berteman denganmu.`, 'friend', '/dashboard/chat'); }
+          else if (c.kind === 'accepted' && c.name) { addNotif(uid, { kind: 'friend', title: 'Teman baru', body: `${c.name} menerima permintaan temanmu.`, href: '/dashboard/chat' }); if (!allows('friend')) return; toast.success(`${c.name} menerima permintaan temanmu.`); playSound('soft'); }
+        } else if (d.startsWith('task+')) {
+          // Tugas diberikan kepadamu / tugas yang kamu buat diselesaikan orang lain
+          const n = JSON.parse(d.slice(5)); const href = `/dashboard/${n.wid}`; const assigned = n.kind === 'assigned';
+          const title = assigned ? 'Tugas baru untukmu' : 'Tugas selesai'; const body = `${n.by} ${assigned ? 'menugaskan' : 'menyelesaikan'} “${String(n.title).slice(0, 80)}” · ${n.wsName}`;
+          addNotif(uid, { id: `tk:${n.kind}:${n.tid}:${n.at}`, kind: 'task', title, body, href, group: 'task:' + n.wid });
+          if (!allows('task')) return;
+          toast.chat({ sender: n.by, message: `“${String(n.title).slice(0, 80)}”`, title: `${title} · ${n.wsName}`, href, group: 'task:' + n.wid, key: `tk:${n.tid}:${n.at}` });
+          playSound(assigned ? 'request' : 'soft'); notifyDesktop(title, body, 'task:' + n.wid, href);
+        } else if (d.startsWith('group+')) {
+          // Permintaan gabung grup privat (untuk admin) dan hasil keputusan admin (untuk pemohon)
+          const n = JSON.parse(d.slice(6)); const href = `/dashboard/${n.wid}`;
+          const title = n.kind === 'join-request' ? 'Permintaan bergabung' : n.kind === 'approved' ? 'Permintaan disetujui' : 'Permintaan ditolak';
+          const body = n.kind === 'join-request' ? `${n.name} ingin bergabung ke ${n.wsName}.` : n.kind === 'approved' ? `Kamu sekarang anggota ${n.wsName}.` : `Permintaanmu ke ${n.wsName} tidak disetujui.`;
+          addNotif(uid, { id: `gp:${n.kind}:${n.wid}:${n.at}`, kind: 'task', title, body, href: n.kind === 'rejected' ? '/dashboard' : href });
+          if (n.kind === 'approved') router.refresh(); // daftar grup di sidebar langsung memuat grup baru
+          if (!allows('task')) return;
+          (n.kind === 'rejected' ? toast.warning : n.kind === 'approved' ? toast.success : toast.info)(body, title);
+          playSound(n.kind === 'join-request' ? 'request' : 'soft'); notifyDesktop(title, body, 'group:' + n.wid, n.kind === 'rejected' ? '/dashboard' : href);
         }
       } catch {}
     };
     window.addEventListener(INBOX_EVENT, h);
     return () => window.removeEventListener(INBOX_EVENT, h);
-  }, [uid]);
+  }, [uid, router]);
 
   // Pembaruan yang terbit saat kamu offline: dicek saat dibuka, lalu tiap 30 menit selama tab terlihat
   useEffect(() => {

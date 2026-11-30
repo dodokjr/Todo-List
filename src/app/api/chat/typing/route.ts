@@ -8,6 +8,6 @@ export async function POST(req: Request) {
   const me = await getUid(); const b = await req.json().catch(() => ({}));
   const c = await myContact(String(b.contactId || ''), me); if (!c || !me) return NextResponse.json({ error: 'Dilarang' }, { status: 403 });
   if (limited(`typing:${me}`, 40, 10000)) return NextResponse.json({ ok: 1 }); // lewat batas: abaikan tanpa error
-  ping(peerOf(c, me), 'typing+', { contactId: c.id, on: b.typing !== false });
+  ping(peerOf(c, me), 'typing', { contactId: c.id, on: b.typing !== false });
   return NextResponse.json({ ok: 1 });
 }

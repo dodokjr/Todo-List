@@ -37,11 +37,11 @@ export async function POST(req: Request) {
   if (ex) {
     if (ex.status === 'accepted') return err('Kalian sudah berteman');
     if (ex.userA === me) return err('Permintaan sudah dikirim, menunggu persetujuan');
-    await db.updateContact(ex.id, { status: 'accepted' }); ping(id, 'contacts+', { kind: 'accepted', name: self.name });
+    await db.updateContact(ex.id, { status: 'accepted' }); ping(id, 'contacts', { kind: 'accepted', name: self.name });
     return NextResponse.json({ status: 'accepted', name: target.name });
   }
   await db.createContact({ id: nanoid(), userA: me, userB: id, status: 'pending', createdAt: new Date().toISOString(), seenA: '', seenB: '' });
-  ping(id, 'contacts+', { kind: 'request', name: self.name });
+  ping(id, 'contacts', { kind: 'request', name: self.name });
   return NextResponse.json({ status: 'pending', name: target.name }, { status: 201 });
 }
 
@@ -54,9 +54,9 @@ export async function PATCH(req: Request) {
   switch (b.action) {
     case 'accept':
       if (c.userB !== me || c.status !== 'pending') return err('Tidak bisa diterima');
-      await db.updateContact(c.id, { status: 'accepted' }); ping(other, 'contacts+', { kind: 'accepted', name: self?.name || '' }); break;
+      await db.updateContact(c.id, { status: 'accepted' }); ping(other, 'contacts', { kind: 'accepted', name: self?.name || '' }); break;
     case 'decline': case 'cancel': case 'remove':
-      await db.deleteDMsOf(c.id); await db.deleteContact(c.id); ping(other, 'contacts+', { kind: 'removed' }); break;
+      await db.deleteDMsOf(c.id); await db.deleteContact(c.id); ping(other, 'contacts', { kind: 'removed' }); break;
     default: return err('Aksi tidak dikenal');
   }
   return NextResponse.json({ ok: 1 });

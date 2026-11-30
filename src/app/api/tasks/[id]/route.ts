@@ -4,6 +4,7 @@ import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { emit } from '@/lib/bus';
 import { logEv } from '@/lib/log';
+import { notifyAssigned, notifyDone } from '@/lib/tasknotify';
 const LBL: Record<string, string> = { todo: 'Akan dikerjakan', doing: 'Sedang berjalan', done: 'Selesai' };
 function nextDue(d: string, r: string) {
   const x = new Date((d || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z');
@@ -14,7 +15,8 @@ async function guard(id: string) { const u = await getUid(); const t = u ? await
 // Semua anggota tim boleh mengubah / menghapus task apa pun
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   const g = await guard(params.id); if (!g) return NextResponse.json({ error: 'Dilarang' }, { status: 403 });
-  const { t, u } = g; const b = await req.json(); const p: any = {}; const acts: string[] = [];
+  const { t, u } = g; const b = await req.json().catch(() => null); const p: any = {}; const acts: string[] = [];
+  if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Data tidak valid' }, { status: 400 }); // sebelumnya body kosong/rusak menyebabkan error 500
   for (const k of ['title', 'status', 'priority', 'due', 'assignee', 'start', 'checklist', 'repeat']) if (k in b) p[k] = String(b[k]);
   if ('due' in p) p.reminded = '';
   if (p.status && p.status !== t.status) acts.push(`memindahkan ke "${LBL[p.status] || p.status}"`);
@@ -28,7 +30,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
   await db.updateTask(params.id, p);
   for (const a of acts) await logEv(t.workspaceId, t.id, u, 'activity', a);
-  emit(t.workspaceId, 'tasks'); return NextResponse.json({ ok: 1 });
+  emit(t.workspaceId, 'tasks');
+  if ('assignee' in p && p.assignee !== t.assignee) await notifyAssigned({ id: t.id, workspaceId: t.workspaceId, title: p.title || t.title, assignee: p.assignee }, u);
+  if (p.status === 'done' && t.status !== 'done') await notifyDone({ id: t.id, workspaceId: t.workspaceId, title: p.title || t.title, createdBy: t.createdBy }, u);
+  return NextResponse.json({ ok: 1 });
 }
 export async function DELETE(_: Request, { params }: { params: { id: string } }) {
   const g = await guard(params.id); if (!g) return NextResponse.json({ error: 'Dilarang' }, { status: 403 });

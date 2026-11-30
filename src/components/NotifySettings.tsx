@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { FiBell, FiClock, FiMessageCircle, FiVolume2 } from 'react-icons/fi';
-import { askDesktop, desktopSupported, getPrefs, playSound, setPrefs, unlockSound, type NotifyPrefs, type SoundKind } from '@/lib/sound';
+import { FiBell, FiClock, FiMessageCircle, FiMoon, FiVolume2 } from 'react-icons/fi';
+import { askDesktop, desktopSupported, getPrefs, isQuiet, playSound, registerSW, setPrefs, testDesktop, unlockSound, type NotifyPrefs, type SoundKind } from '@/lib/sound';
 import { toast } from '@/lib/toast';
 
 function Switch({ on, onChange, label, desc }: { on: boolean; onChange: (v: boolean) => void; label: string; desc?: string }) {
@@ -16,6 +16,8 @@ function Switch({ on, onChange, label, desc }: { on: boolean; onChange: (v: bool
   );
 }
 
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const hh = (h: number) => `${String(h).padStart(2, '0')}.00`;
 const TESTS: [SoundKind, string, typeof FiBell][] = [['chat', 'Chat', FiMessageCircle], ['deadline', 'Tenggat', FiClock], ['alert', 'Alert', FiBell]];
 
 // Pengaturan notifikasi & suara (tersimpan di perangkat ini)
@@ -47,8 +49,33 @@ export default function NotifySettings() {
           ))}
         </div>
       </div>
+      <div className="py-1">
+        <p className="pt-2 text-xs font-semibold uppercase tracking-wide text-ink/45">Jenis notifikasi</p>
+        <Switch on={p.chat} onChange={(v) => set({ chat: v })} label="Chat pribadi" desc="Pesan dari teman." />
+        <Switch on={p.group} onChange={(v) => set({ group: v })} label="Chat grup" desc="Pesan di grup tim kamu." />
+        <Switch on={p.friend} onChange={(v) => set({ friend: v })} label="Teman" desc="Permintaan pertemanan dan konfirmasinya." />
+        <Switch on={p.task} onChange={(v) => set({ task: v })} label="Tugas & grup" desc="Tugas yang diberikan kepadamu, tugas buatanmu yang selesai, dan permintaan bergabung ke grup." />
+        <p className="pb-1 text-xs text-ink/50">Yang dimatikan tidak lagi memunculkan alert atau suara, tetapi tetap tercatat di halaman Notifikasi.</p>
+      </div>
+      <div className="py-1">
+        <Switch on={p.quiet} onChange={(v) => set({ quiet: v })} label="Jangan ganggu" desc={p.quiet ? (isQuiet() ? 'Sedang aktif: tanpa suara dan notifikasi browser.' : 'Aktif pada jam yang dipilih: tanpa suara dan notifikasi browser.') : 'Matikan suara dan notifikasi browser pada jam tertentu (alert di layar tetap muncul).'} />
+        <div className={`flex items-center gap-2 pb-3 text-sm ${p.quiet ? '' : 'pointer-events-none opacity-40'}`}>
+          <FiMoon className="shrink-0 text-moss" aria-hidden />
+          <label className="flex items-center gap-2">Dari
+            <select value={p.quietFrom} onChange={(e) => set({ quietFrom: Number(e.target.value) })} aria-label="Mulai jangan ganggu" className="rounded-lg border border-ink/15 bg-card px-2 py-1.5 text-sm">{HOURS.map((h) => <option key={h} value={h}>{hh(h)}</option>)}</select>
+          </label>
+          <label className="flex items-center gap-2">sampai
+            <select value={p.quietTo} onChange={(e) => set({ quietTo: Number(e.target.value) })} aria-label="Selesai jangan ganggu" className="rounded-lg border border-ink/15 bg-card px-2 py-1.5 text-sm">{HOURS.map((h) => <option key={h} value={h}>{hh(h)}</option>)}</select>
+          </label>
+        </div>
+      </div>
       <Switch on={p.deadline} onChange={(v) => set({ deadline: v })} label="Pengingat tenggat" desc="Tugasmu yang terlambat, jatuh tempo hari ini, atau besok. Dicek saat aplikasi dibuka dan tiap 10 menit." />
       <Switch on={p.desktop && perm === 'granted'} onChange={desktop} label="Notifikasi browser" desc={perm === 'denied' ? 'Diblokir oleh browser. Ubah lewat pengaturan situs.' : perm === 'unsupported' ? 'Tidak didukung browser ini.' : 'Muncul saat tab di latar belakang (aplikasi harus masih terbuka).'} />
+      {p.desktop && perm === 'granted' && (
+        <div className="py-3">
+          <button type="button" onClick={() => { registerSW(); testDesktop(); }} className="flex items-center gap-1.5 rounded-xl bg-moss/10 px-3 py-1.5 text-xs font-medium text-moss transition hover:bg-moss/20 active:scale-95"><FiBell size={14} />Tes notifikasi browser</button>
+        </div>
+      )}
     </div>
   );
 }

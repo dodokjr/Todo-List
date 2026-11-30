@@ -28,14 +28,14 @@ export async function POST(req: Request, { params }: P) {
   const b = await req.json().catch(() => ({})); const text = String(b.text || '').trim().slice(0, 1000);
   if (!text) return err('Pesan kosong');
   const m = { id: nanoid(), workspaceId: params.id, userId: u, text, createdAt: new Date().toISOString() };
-  await db.addMessage(m);
-  const out = view(m, (await db.userById(u))?.name || '?');
+  // Simpan pesan sambil mengambil nama pengirim, nama grup, dan anggota (paralel) supaya pesan langsung terkirim begitu tersimpan
+  const [, self, w, mem] = await Promise.all([db.addMessage(m), db.userById(u), db.workspaceById(params.id), db.listMembers(params.id).catch(() => [])]);
+  const out = view(m, self?.name || '?');
   emit(params.id, 'chat+' + JSON.stringify(out));
   // Teruskan juga ke kotak masuk pribadi tiap anggota lain, supaya mereka dapat notifikasi + suara walau sedang tidak membuka grup ini
   try {
-    const [w, mem] = await Promise.all([db.workspaceById(params.id), db.listMembers(params.id)]);
     const note = { id: m.id, wid: params.id, wsName: w?.name || 'Grup', userId: u, name: out.name, text: text.slice(0, 120) };
-    for (const x of mem) if (x.userId !== u) ping(x.userId, 'gchat+', note);
+    for (const x of mem) if (x.userId !== u) ping(x.userId, 'gchat', note);
   } catch {}
   return NextResponse.json(out);
 }

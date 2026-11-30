@@ -5,13 +5,15 @@ import { FiArrowLeft, FiCheck, FiChevronDown, FiCopy, FiMessageCircle, FiSearch,
 import { toast } from '@/lib/toast';
 import { ago } from '@/lib/ago';
 import { Dot, Status, useTick } from './Presence';
-import { INBOX_EVENT } from './PresenceBeacon';
+import { INBOX_EVENT, RESYNC_EVENT } from './PresenceBeacon';
 import { everyVisible } from '@/lib/visible';
 
 type Friend = { contactId: string; userId: string; name: string; online: boolean; lastSeen: string; peerSeen?: string; unread: number; last: { text: string; createdAt: string; mine: boolean } | null };
 type Pend = { contactId: string; userId: string; name: string; createdAt: string };
 type Data = { me: { id: string; name: string }; friends: Friend[]; incoming: Pend[]; outgoing: Pend[] };
-type Msg = { id: string; contactId: string; from: string; to: string; name: string; text: string; createdAt: string };
+// pending: pesan baru yang belum dikonfirmasi server (tampil langsung, jam kecil) atau gagal (bisa dicoba lagi). cid: id lokal agar elemen tidak dibuat ulang saat id server datang.
+type Msg = { id: string; contactId: string; from: string; to: string; name: string; text: string; createdAt: string; pending?: 'sending' | 'failed'; cid?: string };
+const byLast = (a: Friend, b: Friend) => (b.last?.createdAt || '').localeCompare(a.last?.createdAt || '') || a.name.localeCompare(b.name, 'id');
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => {
@@ -19,7 +21,11 @@ const day = (iso: string) => {
   return d.toDateString() === t.toDateString() ? 'Hari ini' : d.toDateString() === y.toDateString() ? 'Kemarin' : d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
 };
 // Centang pesan: satu abu-abu = terkirim, dua biru = sudah dilihat
-const Ticks = ({ seen }: { seen: boolean }) => (
+const Ticks = ({ seen, pending }: { seen: boolean; pending?: boolean }) => pending ? (
+  <span role="img" aria-label="Mengirim" title="Mengirim…" className="inline-flex text-white/60">
+    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden><circle cx="6" cy="6" r="4.5" /><path d="M6 3.5V6l1.8 1.1" /></svg>
+  </span>
+) : (
   <span role="img" aria-label={seen ? 'Dilihat' : 'Terkirim'} title={seen ? 'Dilihat' : 'Terkirim'} className={`inline-flex transition-colors duration-300 ${seen ? 'text-sky-300' : 'text-white/60'}`}>
     <svg viewBox="0 0 20 12" width="16" height="10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {seen ? (<><path d="M1.5 6.5l3.5 3.5L12 2.5" /><path d="M8 9.5l1 .8L18 2.5" /></>) : <path d="M5 6.5l3.5 3.5L15 2.5" />}
@@ -45,18 +51,24 @@ export default function ChatHub() {
   const [data, setData] = useState<Data | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
-  const [text, setText] = useState(''); const [sending, setSending] = useState(false);
+  const [text, setText] = useState('');
   const [uid, setUid] = useState(''); const [adding, setAdding] = useState(false);
   const [q, setQ] = useState(''); const [addOpen, setAddOpen] = useState(false); const [atBottom, setAtBottom] = useState(true);
   const ta = useRef<HTMLTextAreaElement>(null);
   const [typing, setTypingMap] = useState<Record<string, boolean>>({}); // contactId -> lawan bicara sedang mengetik
   const tTimers = useRef<Record<string, any>>({}); const lastTy = useRef(0);
   const box = useRef<HTMLDivElement>(null); const stick = useRef(true); const activeRef = useRef<string | null>(null); const timer = useRef<any>(null);
+  const dataRef = useRef<Data | null>(null);
   useTick();
-  activeRef.current = active;
+  activeRef.current = active; dataRef.current = data;
   // Klik alert chat membuka percakapan yang dimaksud (?c=<contactId>)
-  const sp = useSearchParams(); const want = sp.get('c'); const stamp = sp.get('t');
-  useEffect(() => { if (want && data?.friends.some((f) => f.contactId === want)) setActive(want); }, [want, stamp, data]);
+  // Dibuka sekali per klik (c + t). Sebelumnya efek ini ikut jalan setiap data teman dimuat ulang, sehingga setelah menekan
+  // "Kembali" percakapan terbuka lagi sendiri begitu ada pesan baru atau polling 30 detik.
+  const sp = useSearchParams(); const want = sp.get('c'); const stamp = sp.get('t'); const opened = useRef('');
+  useEffect(() => {
+    const k = want ? `${want}|${stamp || ''}` : '';
+    if (want && k !== opened.current && data?.friends.some((f) => f.contactId === want)) { opened.current = k; setActive(want); }
+  }, [want, stamp, data]);
 
   const load = useCallback(async () => {
     try { const r = await fetch('/api/chat/contacts', { cache: 'no-store' }); if (r.ok) setData(await r.json()); } catch {}
@@ -69,8 +81,28 @@ export default function ChatHub() {
     if (on) { setTypingMap((m) => (m[cid] ? m : { ...m, [cid]: true })); tTimers.current[cid] = setTimeout(drop, 5000); } else drop();
   }, []);
   useEffect(() => () => { Object.values(tTimers.current).forEach(clearTimeout); }, []);
-  const markSeen = useCallback((cid: string) => { fetch(`/api/chat/thread/${cid}`, json('PATCH')).catch(() => {}); }, []);
-  const add = useCallback((m: Msg) => setMsgs((l) => (l && !l.some((x) => x.id === m.id) ? [...l, m] : l)), []);
+  // Tandai terbaca hanya bila tab benar-benar sedang dilihat. Sebelumnya pesan yang masuk saat tab tersembunyi langsung
+  // ditandai terbaca, sehingga pengirim melihat centang biru padahal belum dibaca dan lencana belum dibaca hilang.
+  const markSeen = useCallback((cid: string) => {
+    if (document.hidden) return;
+    setData((v) => v && (v.friends.some((f) => f.contactId === cid && f.unread) ? { ...v, friends: v.friends.map((f) => (f.contactId === cid ? { ...f, unread: 0 } : f)) } : v));
+    fetch(`/api/chat/thread/${cid}`, json('PATCH')).catch(() => {});
+  }, []);
+  // Tambah pesan masuk. Gema pesan kita sendiri dari SSE menggantikan pesan 'mengirim' yang cocok (bukan menggandakan)
+  const add = useCallback((m: Msg) => setMsgs((l) => {
+    if (!l || l.some((x) => x.id === m.id)) return l;
+    const k = m.from === dataRef.current?.me.id ? l.findIndex((x) => x.pending === 'sending' && x.text === m.text) : -1;
+    if (k < 0) return [...l, m];
+    const n = [...l]; n[k] = { ...m, cid: l[k].cid || l[k].id }; return n;
+  }), []);
+  // Muat ulang riwayat percakapan terbuka (setelah koneksi pulih), pesan yang belum terkirim tetap dipertahankan
+  const reloadThread = useCallback(async (cid: string) => {
+    try {
+      const r = await fetch(`/api/chat/thread/${cid}`, { cache: 'no-store' }); if (!r.ok || cid !== activeRef.current) return;
+      const d: Msg[] = await r.json();
+      setMsgs((l) => { const keep = (l || []).filter((x) => x.pending && !d.some((y) => y.id === x.id)); return [...d.map((y) => { const old = l?.find((x) => x.id === y.id); return old?.cid ? { ...y, cid: old.cid } : y; }), ...keep]; });
+    } catch {}
+  }, []);
 
   useEffect(() => { load(); const stop = everyVisible(load, 30000); return () => { stop(); clearTimeout(timer.current); }; }, [load]);
   // NotifyCenter membaca ini: pesan dari percakapan yang sedang terbuka hanya diberi nada lembut
@@ -91,13 +123,33 @@ export default function ChatHub() {
       try {
         if (d.startsWith('typing+')) { const x = JSON.parse(d.slice(7)); setTyping(x.contactId, !!x.on); }
         else if (d.startsWith('read+')) { const x = JSON.parse(d.slice(5)); setData((v) => v && { ...v, friends: v.friends.map((f) => (f.contactId === x.contactId ? { ...f, peerSeen: x.at } : f)) }); }
-        else if (d.startsWith('dm+')) { const m: Msg = JSON.parse(d.slice(3)); if (data && m.from !== data.me.id) setTyping(m.contactId, false); if (m.contactId === activeRef.current) { add(m); if (!data || m.from !== data.me.id) markSeen(m.contactId); } refresh(); }
+        else if (d.startsWith('dm+')) {
+          const m: Msg = JSON.parse(d.slice(3)); const mineMsg = m.from === dataRef.current?.me.id; const viewing = m.contactId === activeRef.current;
+          if (!mineMsg) setTyping(m.contactId, false);
+          if (viewing) { add(m); if (!mineMsg) markSeen(m.contactId); }
+          // Sidebar diperbarui langsung dari pesan ini (tanpa menunggu muat ulang seluruh daftar); muat ulang hanya bila temannya belum dikenal
+          const known = !!dataRef.current?.friends.some((f) => f.contactId === m.contactId);
+          if (known) setData((v) => v && { ...v, friends: v.friends.map((f) => (f.contactId === m.contactId ? { ...f, last: { text: m.text, createdAt: m.createdAt, mine: mineMsg }, unread: mineMsg || (viewing && !document.hidden) ? f.unread : f.unread + 1 } : f)).sort(byLast) });
+          else refresh();
+        }
         else if (d.startsWith('dmx+')) { const x = JSON.parse(d.slice(4)); if (x.contactId === activeRef.current) setMsgs((l) => l && l.filter((m) => m.id !== x.id)); refresh(); }
         else if (d.startsWith('contacts') || d.startsWith('seen') || d === 'pres') refresh();
       } catch {}
     };
     window.addEventListener(INBOX_EVENT, h); return () => window.removeEventListener(INBOX_EVENT, h);
-  }, [add, markSeen, refresh, data, setTyping]);
+  }, [add, markSeen, refresh, setTyping]);
+
+  // Koneksi pulih / tab kembali dibuka setelah lama: muat ulang daftar dan percakapan agar tidak ada pesan yang terlewat
+  useEffect(() => {
+    const h = () => { load(); const a = activeRef.current; if (a) { reloadThread(a); markSeen(a); } };
+    window.addEventListener(RESYNC_EVENT, h); return () => window.removeEventListener(RESYNC_EVENT, h);
+  }, [load, reloadThread, markSeen]);
+  // Tab kembali dilihat: pesan yang masuk saat tersembunyi baru ditandai terbaca sekarang
+  useEffect(() => {
+    const h = () => { const a = activeRef.current; if (!document.hidden && a && dataRef.current?.friends.some((f) => f.contactId === a && f.unread > 0)) markSeen(a); };
+    document.addEventListener('visibilitychange', h); window.addEventListener('focus', h);
+    return () => { document.removeEventListener('visibilitychange', h); window.removeEventListener('focus', h); };
+  }, [markSeen]);
 
   // Teman yang dihapus saat percakapannya terbuka
   useEffect(() => { if (active && data && !data.friends.some((f) => f.contactId === active)) setActive(null); }, [data, active]);
@@ -121,15 +173,23 @@ export default function ChatHub() {
     const r = await fetch('/api/chat/contacts', json('PATCH', { contactId, action })); const d = await r.json().catch(() => ({}));
     if (!r.ok) return toast.error(d.error || 'Gagal memproses.'); toast.success(ok); if (action === 'remove' && contactId === active) setActive(null); load();
   }
-  async function send(e?: FormEvent) {
-    e?.preventDefault(); const t = text.trim(); if (!t || sending || !active) return;
-    setSending(true); stick.current = true;
+  // Kirim optimistis: pesan langsung tampil (jam kecil) dan kolom langsung kosong, lalu dikonfirmasi server.
+  // Bila gagal, pesan tetap ada dengan tombol "Coba lagi" / "Hapus" (teks tidak hilang seperti sebelumnya).
+  const markFailed = (id: string) => setMsgs((l) => l && l.map((x) => (x.id === id ? { ...x, pending: 'failed' } : x)));
+  const post = useCallback(async (tmp: Msg) => {
     try {
-      const r = await fetch(`/api/chat/thread/${active}`, json('POST', { text: t })); const d = await r.json().catch(() => ({}));
-      if (r.ok) { add(d); setText(''); lastTy.current = 0; } else toast.error(d.error || 'Gagal mengirim pesan.');
-    } catch { toast.error('Koneksi bermasalah.'); }
-    setSending(false);
+      const r = await fetch(`/api/chat/thread/${tmp.contactId}`, json('POST', { text: tmp.text })); const d = await r.json().catch(() => ({}));
+      if (r.ok) setMsgs((l) => l && (l.some((x) => x.id === d.id) ? l.filter((x) => x.id !== tmp.id) : l.map((x) => (x.id === tmp.id ? { ...d, cid: x.cid || x.id } : x))));
+      else { markFailed(tmp.id); toast.error(d.error || 'Gagal mengirim pesan.'); }
+    } catch { markFailed(tmp.id); toast.error('Koneksi bermasalah. Ketuk "Coba lagi" pada pesan.'); }
+  }, []);
+  function send(e?: FormEvent) {
+    e?.preventDefault(); const t = text.trim(); if (!t || !active || !data) return;
+    const tmp: Msg = { id: 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), contactId: active, from: data.me.id, to: friend?.userId || '', name: data.me.name, text: t, createdAt: new Date().toISOString(), pending: 'sending' };
+    stick.current = true; setText(''); lastTy.current = 0;
+    setMsgs((l) => (l ? [...l, tmp] : l)); post(tmp);
   }
+  const retry = (m: Msg) => { setMsgs((l) => l && l.map((x) => (x.id === m.id ? { ...x, pending: 'sending' } : x))); post({ ...m, pending: 'sending' }); };
   // Beri tahu lawan bicara bahwa kamu sedang mengetik (maksimal sekali per 2,5 detik); berhenti saat kolom dikosongkan
   const onType = (v: string) => {
     setText(v); if (!active) return; const now = Date.now();
@@ -138,6 +198,7 @@ export default function ChatHub() {
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } };
   async function del(m: Msg) {
+    if (m.pending) { setMsgs((l) => l && l.filter((x) => x.id !== m.id)); return; } // belum sampai ke server: cukup buang dari layar
     const r = await fetch(`/api/chat/thread/${m.contactId}`, json('DELETE', { id: m.id }));
     if (r.ok) setMsgs((l) => l && l.filter((x) => x.id !== m.id)); else toast.error('Pesan tidak bisa dihapus.');
   }
@@ -244,18 +305,23 @@ export default function ChatHub() {
                   const head = newDay || prev.from !== m.from || Date.parse(m.createdAt) - Date.parse(prev.createdAt) > 5 * 60000;
                   const tail = !next || next.from !== m.from || new Date(next.createdAt).toDateString() !== new Date(m.createdAt).toDateString() || Date.parse(next.createdAt) - Date.parse(m.createdAt) > 5 * 60000;
                   return (
-                    <div key={m.id}>
+                    <div key={m.cid || m.id}>
                       {newDay && <p className="my-3 flex justify-center"><span className="rounded-full bg-card px-3 py-1 text-[11px] font-medium text-ink/55 shadow-sm ring-1 ring-ink/10">{day(m.createdAt)}</span></p>}
                       <div className={`group a-rise flex ${mine ? 'justify-end' : 'justify-start'} ${head ? 'mt-3' : 'mt-0.5'}`}>
                         <div className={`flex min-w-0 max-w-[86%] flex-col sm:max-w-[72%] ${mine ? 'items-end' : 'items-start'}`}>
                           <div className={`flex min-w-0 max-w-full items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
                             <div className={`flow-root min-w-0 rounded-2xl px-3 py-1.5 text-sm shadow-sm ${mine ? 'bg-moss text-white' : 'bg-card ring-1 ring-ink/10'} ${tail ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}>
                               <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</span>
-                              <span className={`float-right ml-3 mt-2 inline-flex items-center gap-1 text-[10px] leading-none ${mine ? 'text-white/70' : 'text-ink/45'}`}>{hm(m.createdAt)}{mine && <Ticks seen={seen} />}</span>
+                              <span className={`float-right ml-3 mt-2 inline-flex items-center gap-1 text-[10px] leading-none ${mine ? 'text-white/70' : 'text-ink/45'}`}>{hm(m.createdAt)}{mine && <Ticks seen={seen} pending={!!m.pending} />}</span>
                             </div>
-                            {mine && <button onClick={() => del(m)} aria-label="Hapus pesan" title="Hapus" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/30 opacity-0 transition hover:bg-rose-500/10 hover:text-rose-500 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"><FiTrash2 size={13} /></button>}
+                            {mine && m.pending !== 'sending' && <button onClick={() => del(m)} aria-label="Hapus pesan" title="Hapus" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/30 opacity-0 transition hover:bg-rose-500/10 hover:text-rose-500 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"><FiTrash2 size={13} /></button>}
                           </div>
-                          {lastMine && seen && <span className="px-1 pt-0.5 text-[10px] font-medium text-sky-500">Dilihat</span>}
+                          {m.pending === 'failed' && (
+                            <span role="alert" className="flex items-center gap-2 px-1 pt-0.5 text-[11px] font-medium text-rose-500">Gagal terkirim
+                              <button type="button" onClick={() => retry(m)} className="underline underline-offset-2 hover:text-rose-600">Coba lagi</button>
+                            </span>
+                          )}
+                          {lastMine && seen && !m.pending && <span className="px-1 pt-0.5 text-[10px] font-medium text-sky-500">Dilihat</span>}
                         </div>
                       </div>
                     </div>
@@ -277,7 +343,7 @@ export default function ChatHub() {
             <form onSubmit={send} className="flex items-end gap-2 border-t border-ink/10 bg-card p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-3 md:pb-3">
               <textarea ref={ta} value={text} onChange={(e) => onType(e.target.value)} onKeyDown={onKey} rows={1} maxLength={1000} placeholder="Tulis pesan…" aria-label="Tulis pesan (Enter kirim, Shift+Enter baris baru)"
                 className="max-h-32 min-h-[2.75rem] min-w-0 flex-1 resize-none rounded-2xl border border-ink/10 bg-ink/5 px-4 py-2.5 text-base leading-snug outline-none transition placeholder:text-ink/40 focus:border-moss focus:bg-card focus:ring-4 focus:ring-moss/15 sm:text-sm" />
-              <button type="submit" disabled={sending || !text.trim()} aria-label="Kirim" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-moss text-white shadow-md shadow-moss/30 transition hover:brightness-110 active:scale-90 disabled:opacity-40 disabled:shadow-none"><FiSend size={18} /></button>
+              <button type="submit" disabled={!text.trim()} aria-label="Kirim" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-moss text-white shadow-md shadow-moss/30 transition hover:brightness-110 active:scale-90 disabled:opacity-40 disabled:shadow-none"><FiSend size={18} /></button>
             </form>
           </>
         )}
