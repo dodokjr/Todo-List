@@ -2,15 +2,16 @@
 import { useEffect, useState } from 'react';
 import {
   FiTrash2, FiPlay, FiSquare, FiClock, FiCheck, FiX, FiRepeat, FiMessageSquare,
-  FiPlus, FiSend, FiUser, FiCalendar, FiFlag,
+  FiPlus, FiSend, FiUser, FiCalendar, FiFlag, FiTag, FiLink, FiBell, FiTarget, FiMoreHorizontal,
 } from 'react-icons/fi';
+import { parseLabels, parseLinks, parseItems, labelTone, splitMentions, REMIND_OPTS, type Item } from '@/lib/taskx';
+import { MentionPop, applyMention, mentionState, type MState } from './Mention';
 import { COLS, PR, BAR, type T } from './t';
 import type { M } from './Members';
 import type { Ev } from '@/lib/types';
 import Select from './Select';
 import DateField from './DateField';
 
-type Item = { i: string; t: string; d: boolean };
 const fmt = (s: number) => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const rnd = () => Math.random().toString(36).slice(2, 8);
 const tplItems = (x: Ev): string[] => { try { return JSON.parse(x.data); } catch { return []; } };
@@ -25,10 +26,16 @@ const dayDiff = (due: string, today: string) =>
 
 type P = { t: T; team: boolean; ms: M[]; today: string; evs: Ev[]; tpls: Ev[]; me: string; nameOf: (u: string) => string;
   patch: (id: string, p: Partial<T>) => void; del: (id: string) => void; timer: (id: string, a: 'start' | 'stop') => void;
-  comment: (id: string, text: string) => void; saveTpl: (name: string, items: string[]) => void; delEv: (id: string) => void };
+  comment: (id: string, text: string) => void; saveTpl: (name: string, items: string[]) => void; delEv: (id: string) => void;
+  allLabels?: string[]; onFocus?: (id: string) => void };
 
-export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, patch, del, timer, comment, saveTpl, delEv }: P) {
-  const items: Item[] = (() => { try { return JSON.parse(t.checklist || '[]'); } catch { return []; } })();
+export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, patch, del, timer, comment, saveTpl, delEv, allLabels = [], onFocus }: P) {
+  const items: Item[] = parseItems(t.checklist);
+  const labels = parseLabels(t.labels); const links = parseLinks(t.links);
+  const [lbl, setLbl] = useState('');
+  const [lk, setLk] = useState(''); const [lkName, setLkName] = useState(''); const [lkOpen, setLkOpen] = useState(false);
+  const [edit, setEdit] = useState<string | null>(null); // id subtugas yang detailnya (penanggung jawab/tenggat) sedang dibuka
+  const [mst, setMst] = useState<MState | null>(null); const [mi, setMi] = useState(0); // saran @mention di komentar
   const [txt, setTxt] = useState('');
   const [open, setOpen] = useState(false);
   const [cm, setCm] = useState('');
@@ -37,7 +44,16 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
 
   const save = (n: Item[]) => patch(t.id, { checklist: JSON.stringify(n) });
   const addItem = () => { if (!txt.trim()) return; save([...items, { i: rnd(), t: txt.trim(), d: false }]); setTxt(''); };
-  const sendComment = () => { if (!cm.trim()) return; comment(t.id, cm); setCm(''); };
+  const sendComment = () => { if (!cm.trim()) return; comment(t.id, cm); setCm(''); setMst(null); };
+  const addLabel = (v = lbl) => { const l = v.replace(/[,#]/g, '').trim().slice(0, 20); if (!l) return; if (!labels.some((x) => x.toLowerCase() === l.toLowerCase()) && labels.length < 6) patch(t.id, { labels: [...labels, l].join(',') }); setLbl(''); };
+  const addLink = () => {
+    let u = lk.trim(); if (!u) return; if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    try { new URL(u); } catch { return; }
+    patch(t.id, { links: JSON.stringify([...links, { t: lkName.trim().slice(0, 60), u }]) }); setLk(''); setLkName(''); setLkOpen(false);
+  };
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+  const upItem = (id: string, p: Partial<Item>) => save(items.map((y) => (y.i === id ? { ...y, ...p } : y)));
+  const chooseMention = (m: M) => { if (mst) { const r = applyMention(cm, mst, m, ms); setCm(r.text); setMst(null); } };
   const saveTemplate = () => { const n = tplName.trim(); if (!n) return; saveTpl(n, items.map((x) => x.t)); setTplName(''); setNaming(false); };
 
   const run = !!t.timerStart;
@@ -102,6 +118,27 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
         )}
       </div>
 
+      {/* Label */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <FiTag size={13} className="text-ink/40" aria-hidden />
+        {labels.map((l) => (
+          <span key={l} className={`a-pop flex items-center gap-0.5 rounded-full py-0.5 pl-2.5 pr-1 text-xs font-medium ${labelTone(l)}`}>
+            {l}<button aria-label={`Hapus label ${l}`} onClick={() => patch(t.id, { labels: labels.filter((x) => x !== l).join(',') })} className="grid h-4 w-4 place-items-center rounded-full opacity-60 hover:opacity-100"><FiX size={11} /></button>
+          </span>
+        ))}
+        {labels.length < 6 && (
+          <>
+            <input
+              list={`lb-${t.id}`} value={lbl} onChange={(e) => setLbl(e.target.value)} maxLength={20} aria-label="Tambah label" placeholder={labels.length ? '+ label' : 'Tambah label'}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addLabel(); } else if (e.key === 'Backspace' && !lbl && labels.length) patch(t.id, { labels: labels.slice(0, -1).join(',') }); }}
+              onBlur={() => addLabel()}
+              className="w-24 rounded-full bg-transparent px-2 py-0.5 text-xs outline-none transition placeholder:text-ink/40 focus:bg-ink/5 focus:ring-1 focus:ring-moss/40"
+            />
+            <datalist id={`lb-${t.id}`}>{allLabels.filter((l) => !labels.includes(l)).map((l) => <option key={l} value={l} />)}</datalist>
+          </>
+        )}
+      </div>
+
       {/* Tanggal: hari, tanggal, bulan, tahun */}
       <section className={`space-y-3 rounded-xl p-2.5 transition-colors duration-300 ${late ? 'bg-rose-500/[0.06]' : 'bg-ink/[0.04]'}`}>
         <div className="space-y-1.5">
@@ -134,6 +171,10 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
           <FiRepeat size={14} aria-hidden />
           <Select compact label="Pengulangan" value={t.repeat || ''} onChange={(v) => patch(t.id, { repeat: v })} options={REPEATS} />
         </div>
+        <div className="flex items-center gap-2 text-ink/50">
+          <FiBell size={14} aria-hidden />
+          <Select compact label="Pengingat" value={t.remind || ''} onChange={(v) => patch(t.id, { remind: v })} options={REMIND_OPTS} />
+        </div>
       </section>
 
       {/* Timer + komentar */}
@@ -152,11 +193,14 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
           <FiClock size={14} />{fmt(secs)}
           {run && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-moss" aria-hidden />}
         </span>
+        {onFocus && !isDone && (
+          <button onClick={() => onFocus(t.id)} aria-label="Mode fokus" title="Mode fokus (Pomodoro)" className="ml-auto grid h-9 w-9 place-items-center rounded-xl text-ink/60 transition hover:bg-moss/10 hover:text-moss active:scale-90"><FiTarget size={15} /></button>
+        )}
         <button
           onClick={() => setOpen(!open)}
           aria-expanded={open}
           aria-label="Komentar dan aktivitas"
-          className={`ml-auto flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs transition active:scale-95 ${open ? 'bg-moss/10 text-moss' : 'text-ink/60 hover:bg-ink/5'}`}
+          className={`${onFocus && !isDone ? '' : 'ml-auto '}flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs transition active:scale-95 ${open ? 'bg-moss/10 text-moss' : 'text-ink/60 hover:bg-ink/5'}`}
         >
           <FiMessageSquare size={14} />
           <span key={comments} className="a-pop">{comments}</span>
@@ -179,7 +223,8 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
           </div>
         )}
         {items.map((x) => (
-          <div key={x.i} className="a-rise group flex items-center gap-2.5 rounded-lg py-1 text-sm">
+          <div key={x.i} className="a-rise">
+          <div className="group flex items-center gap-2.5 rounded-lg py-1 text-sm">
             <button
               role="checkbox"
               aria-checked={x.d}
@@ -189,10 +234,28 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
             >
               {x.d && <FiCheck key="c" size={13} strokeWidth={3} className="a-pop" />}
             </button>
-            <span className={`min-w-0 flex-1 break-words transition-colors duration-300 ${x.d ? 'text-ink/40 line-through' : ''}`}>{x.t}</span>
+            <span className={`min-w-0 flex-1 break-words transition-colors duration-300 ${x.d ? 'text-ink/40 line-through' : ''}`}>
+              {x.t}
+              {(x.a || x.u) && (
+                <span className="ml-1.5 inline-flex flex-wrap items-center gap-1 align-middle">
+                  {x.a && <span className="rounded-full bg-moss/10 px-1.5 py-0.5 text-[10px] font-medium text-moss">{nameOf(x.a)}</span>}
+                  {x.u && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${!x.d && x.u < today ? 'bg-rose-500/10 text-rose-500' : 'bg-ink/5 text-ink/60'}`}>{x.u.slice(8, 10)}/{x.u.slice(5, 7)}</span>}
+                </span>
+              )}
+            </span>
+            <button aria-label="Atur subtugas" aria-expanded={edit === x.i} title="Penanggung jawab & tenggat subtugas" className={`grid h-7 w-7 place-items-center rounded-lg transition hover:bg-ink/5 active:scale-90 ${edit === x.i ? 'bg-moss/10 text-moss' : 'text-ink/30 hover:text-ink/70 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100'}`} onClick={() => setEdit(edit === x.i ? null : x.i)}>
+              <FiMoreHorizontal size={14} />
+            </button>
             <button aria-label="Hapus item" className="grid h-7 w-7 place-items-center rounded-lg text-ink/30 transition hover:bg-ink/5 hover:text-ink/70 active:scale-90 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100" onClick={() => save(items.filter((y) => y.i !== x.i))}>
               <FiX size={14} />
             </button>
+          </div>
+          {edit === x.i && (
+            <div className="a-rise ml-7 flex flex-wrap items-center gap-1.5 rounded-xl bg-ink/[0.04] p-2">
+              {team && <Select compact label="Penanggung jawab subtugas" value={x.a || ''} onChange={(v) => upItem(x.i, { a: v || undefined })} options={[{ value: '', label: 'Tanpa penanggung jawab' }, ...ms.map((m) => ({ value: m.userId, label: m.name }))]} />}
+              <div className="flex items-center gap-1"><DateField compact holdPartial value={x.u || ''} onChange={(v) => upItem(x.i, { u: v || undefined })} />{x.u && <button aria-label="Hapus tenggat subtugas" onClick={() => upItem(x.i, { u: undefined })} className="grid h-7 w-7 place-items-center rounded-lg text-ink/40 hover:bg-ink/5 hover:text-rose-500"><FiX size={13} /></button>}</div>
+            </div>
+          )}
           </div>
         ))}
         <div className="group/add relative">
@@ -240,6 +303,29 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
         </details>
       </div>
 
+      {/* Tautan / lampiran */}
+      <div className="space-y-1.5">
+        {links.map((l, n) => (
+          <div key={l.u + n} className="a-rise group flex items-center gap-2 rounded-lg bg-ink/[0.04] px-2.5 py-1.5 text-sm">
+            <FiLink size={13} className="shrink-0 text-moss" aria-hidden />
+            <a href={l.u} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 flex-1 truncate hover:text-moss hover:underline" title={l.u}>{l.t || host(l.u)}{l.t && <span className="ml-1.5 text-xs text-ink/40">{host(l.u)}</span>}</a>
+            <button aria-label="Hapus tautan" onClick={() => patch(t.id, { links: JSON.stringify(links.filter((_, i) => i !== n)) })} className="grid h-6 w-6 place-items-center rounded-md text-ink/30 transition hover:bg-ink/5 hover:text-rose-500 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"><FiX size={13} /></button>
+          </div>
+        ))}
+        {lkOpen ? (
+          <div className="a-rise space-y-1.5 rounded-xl bg-ink/[0.04] p-2">
+            <input autoFocus className={`${plain} py-1.5`} placeholder="Tempel tautan (Drive, Figma, dokumen…)" inputMode="url" value={lk} onChange={(e) => setLk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addLink(); if (e.key === 'Escape') setLkOpen(false); }} />
+            <div className="flex gap-1.5">
+              <input className={`${plain} py-1.5`} placeholder="Nama tautan (opsional)" maxLength={60} value={lkName} onChange={(e) => setLkName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addLink(); }} />
+              <button onClick={addLink} disabled={!lk.trim()} className="rounded-lg bg-moss px-3 text-xs font-medium text-white transition active:scale-95 disabled:opacity-50">Tambah</button>
+              <button onClick={() => setLkOpen(false)} className="rounded-lg px-2 text-xs text-ink/60 hover:bg-ink/5">Batal</button>
+            </div>
+          </div>
+        ) : links.length < 10 && (
+          <button onClick={() => setLkOpen(true)} className="flex items-center gap-1.5 rounded-lg px-1 py-1.5 text-xs text-ink/60 transition hover:text-moss"><FiLink size={13} />Tambah tautan / lampiran</button>
+        )}
+      </div>
+
       {/* Komentar & aktivitas */}
       {open && (
         <div className="a-rise space-y-2.5 border-t border-ink/10 pt-3 text-xs">
@@ -255,20 +341,29 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
                     <b className="font-medium text-ink/70">{nameOf(e.userId)}</b>{when(e)}
                     {e.userId === me && <button aria-label="Hapus komentar" className="ml-auto text-ink/40 transition hover:text-rose-500" onClick={() => delEv(e.id)}><FiX size={12} /></button>}
                   </p>
-                  <p className="mt-0.5 break-words">{e.text}</p>
+                  <p className="mt-0.5 break-words">{splitMentions(e.text, ms).map((x, k) => x.m ? <b key={k} className="rounded bg-moss/15 px-0.5 font-semibold text-moss">{x.s}</b> : <span key={k}>{x.s}</span>)}</p>
                 </div>
               </div>
             ) : (
               <p key={e.id} className="a-fade px-1 text-center text-[11px] text-ink/50"><b className="font-medium">{nameOf(e.userId)}</b> {e.text} <span className="text-ink/35">{when(e)}</span></p>
             ))}
           </div>
-          <div className="flex gap-1.5">
+          <div className="relative flex gap-1.5">
+            {team && <MentionPop st={mst} idx={mi} onPick={chooseMention} onHover={setMi} />}
             <input
               className={`${plain} rounded-full px-4 text-base sm:text-sm`}
-              placeholder="Tulis komentar"
+              placeholder={team ? 'Tulis komentar (@ untuk menyebut)' : 'Tulis komentar'}
               value={cm}
-              onChange={(e) => setCm(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') sendComment(); }}
+              onChange={(e) => { setCm(e.target.value); if (team) { setMst(mentionState(e.target.value, e.target.selectionStart ?? e.target.value.length, ms, me)); setMi(0); } }}
+              onKeyDown={(e) => {
+                if (mst) {
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setMi((i) => (i + 1) % mst.list.length); return; }
+                  if (e.key === 'ArrowUp') { e.preventDefault(); setMi((i) => (i - 1 + mst.list.length) % mst.list.length); return; }
+                  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); chooseMention(mst.list[mi] || mst.list[0]); return; }
+                  if (e.key === 'Escape') { setMst(null); return; }
+                }
+                if (e.key === 'Enter') sendComment();
+              }}
               enterKeyHint="send"
             />
             <button onClick={sendComment} disabled={!cm.trim()} aria-label="Kirim komentar" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-moss text-white shadow shadow-moss/30 transition hover:brightness-110 active:scale-90 disabled:opacity-40">

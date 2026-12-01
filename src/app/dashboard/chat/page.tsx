@@ -1,11 +1,11 @@
-import { redirect } from 'next/navigation';
-import { getUid } from '@/lib/auth';
-import ChatHub from '@/components/ChatHub';
+import { Suspense } from 'react';
+import ChatHub from './ChatHub';
 
-export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Chat · TodoFlow' };
-
-export default async function ChatPage() {
-  if (!(await getUid())) redirect('/login');
-  return <ChatHub />;
+// ChatHub memakai useSearchParams (?c=<contactId>), jadi perlu Suspense
+export default function Page() {
+  return (
+    <Suspense fallback={null}>
+      <ChatHub />
+    </Suspense>
+  );
 }

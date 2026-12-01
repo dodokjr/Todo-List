@@ -45,16 +45,19 @@ export default function CommandPalette({
   onClose,
   items,
   placeholder = 'Ketik perintah atau cari…',
+  remote,
 }: {
   open: boolean;
   onClose: () => void;
   items: Cmd[];
   placeholder?: string;
+  remote?: (q: string) => Promise<Cmd[]>; // pencarian tambahan (mis. judul tugas di semua folder), dipanggil setelah jeda ketik
 }) {
   const [mounted, setMounted] = useState(open);
   const [leaving, setLeaving] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [extra, setExtra] = useState<Cmd[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
 
@@ -83,8 +86,16 @@ export default function CommandPalette({
     };
   }, [mounted]);
 
+  useEffect(() => {
+    const q = query.trim();
+    if (!remote || q.length < 2) { setExtra([]); return; }
+    let off = false;
+    const t = setTimeout(() => { remote(q).then((r) => { if (!off) setExtra(r.map((c) => ({ ...c, keywords: `${c.keywords || ''} ${q}` }))); }).catch(() => { if (!off) setExtra([]); }); }, 250);
+    return () => { off = true; clearTimeout(t); };
+  }, [query, remote]);
+
   const results = useMemo(() => {
-    const scored = items
+    const scored = [...items, ...extra]
       .map((c, i) => ({ c, s: score(query, c), i }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s || a.i - b.i)
@@ -94,7 +105,7 @@ export default function CommandPalette({
     for (const c of scored) if (!order.includes(c.group)) order.push(c.group);
     const groups = order.map((g) => ({ g, rows: scored.filter((c) => c.group === g) }));
     return { groups, flat: groups.flatMap((x) => x.rows) };
-  }, [items, query]);
+  }, [items, extra, query]);
 
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest' });

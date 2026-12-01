@@ -1,18 +1,18 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { FiArrowLeft, FiCheck, FiChevronDown, FiCopy, FiMessageCircle, FiSearch, FiSend, FiTrash2, FiUserMinus, FiUserPlus, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiCheck, FiChevronDown, FiCopy, FiMessageCircle, FiSearch, FiSend, FiSlash, FiTrash2, FiUserMinus, FiUserPlus, FiX } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
 import { ago } from '@/lib/ago';
-import { Dot, Status, useTick } from './Presence';
-import { INBOX_EVENT, RESYNC_EVENT } from './PresenceBeacon';
+import { Dot, Status, useTick } from '@/components/Presence';
+import { INBOX_EVENT, RESYNC_EVENT } from '@/components/PresenceBeacon';
 import { everyVisible } from '@/lib/visible';
 
 type Friend = { contactId: string; userId: string; name: string; online: boolean; lastSeen: string; peerSeen?: string; unread: number; last: { text: string; createdAt: string; mine: boolean } | null };
 type Pend = { contactId: string; userId: string; name: string; createdAt: string };
 type Data = { me: { id: string; name: string }; friends: Friend[]; incoming: Pend[]; outgoing: Pend[] };
 // pending: pesan baru yang belum dikonfirmasi server (tampil langsung, jam kecil) atau gagal (bisa dicoba lagi). cid: id lokal agar elemen tidak dibuat ulang saat id server datang.
-type Msg = { id: string; contactId: string; from: string; to: string; name: string; text: string; createdAt: string; pending?: 'sending' | 'failed'; cid?: string };
+type Msg = { id: string; contactId: string; from: string; to: string; name: string; text: string; createdAt: string; pending?: 'sending' | 'failed'; cid?: string; deleted?: boolean };
 const byLast = (a: Friend, b: Friend) => (b.last?.createdAt || '').localeCompare(a.last?.createdAt || '') || a.name.localeCompare(b.name, 'id');
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -32,18 +32,22 @@ const Ticks = ({ seen, pending }: { seen: boolean; pending?: boolean }) => pendi
     </svg>
   </span>
 );
+const Wave = ({ className = 'bg-current', size = 'h-1 w-1' }: { className?: string; size?: string }) => (
+  <span className="inline-flex items-center gap-0.5" aria-hidden>{[0, 1, 2].map((i) => <span key={i} className={`c-wave rounded-full ${size} ${className}`} style={{ animationDelay: `${i * 150}ms` }} />)}</span>
+);
 const Typing = ({ name }: { name?: string }) => (
-  <span role="status" aria-label={name ? `${name} sedang mengetik` : 'Sedang mengetik'} className="inline-flex items-center gap-1.5 italic text-emerald-600 dark:text-emerald-400">
-    mengetik<span className="inline-flex gap-0.5" aria-hidden>{[0, 1, 2].map((i) => <span key={i} className="h-1 w-1 animate-bounce rounded-full bg-current" style={{ animationDelay: `${i * 150}ms` }} />)}</span>
-  </span>
+  <span role="status" aria-label={name ? `${name} sedang mengetik` : 'Sedang mengetik'} className="inline-flex items-center gap-1.5 italic text-emerald-600 dark:text-emerald-400">mengetik<Wave /></span>
 );
 const json = (method: string, body?: unknown) => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
-const TONES = ['bg-moss', 'bg-sky-500', 'bg-amber-500', 'bg-rose-500', 'bg-violet-500', 'bg-teal-500'];
+const TONES = ['from-moss to-teal-600', 'from-sky-500 to-indigo-500', 'from-amber-400 to-orange-500', 'from-rose-400 to-pink-600', 'from-violet-500 to-fuchsia-500', 'from-teal-400 to-emerald-600'];
 const toneOf = (name: string) => TONES[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length];
 const Avatar = ({ name, online, size = 'md' }: { name: string; online?: boolean; size?: 'md' | 'lg' }) => (
   <span className="relative shrink-0">
-    <span className={`grid place-items-center rounded-full font-semibold text-white ${toneOf(name)} ${size === 'lg' ? 'h-11 w-11 text-base' : 'h-10 w-10 text-sm'}`}>{name.trim()[0]?.toUpperCase() ?? '?'}</span>
-    {online !== undefined && <Dot online={online} className="absolute -bottom-0.5 -right-0.5" />}
+    <span className={`grid place-items-center rounded-full bg-gradient-to-br font-semibold text-white shadow-sm ring-2 ring-white/60 dark:ring-white/10 ${toneOf(name)} ${size === 'lg' ? 'h-11 w-11 text-base' : 'h-10 w-10 text-sm'}`}>{name.trim()[0]?.toUpperCase() ?? '?'}</span>
+    {online !== undefined && (<>
+      {online && <span aria-hidden className="c-ping absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400" />}
+      <Dot online={online} className="absolute -bottom-0.5 -right-0.5" />
+    </>)}
   </span>
 );
 
@@ -54,6 +58,7 @@ export default function ChatHub() {
   const [text, setText] = useState('');
   const [uid, setUid] = useState(''); const [adding, setAdding] = useState(false);
   const [q, setQ] = useState(''); const [addOpen, setAddOpen] = useState(false); const [atBottom, setAtBottom] = useState(true);
+  const [tab, setTab] = useState<'all' | 'unread'>('all'); const [sendTick, setSendTick] = useState(0); // sendTick: memicu animasi ikon kirim
   const ta = useRef<HTMLTextAreaElement>(null);
   const [typing, setTypingMap] = useState<Record<string, boolean>>({}); // contactId -> lawan bicara sedang mengetik
   const tTimers = useRef<Record<string, any>>({}); const lastTy = useRef(0);
@@ -132,7 +137,7 @@ export default function ChatHub() {
           if (known) setData((v) => v && { ...v, friends: v.friends.map((f) => (f.contactId === m.contactId ? { ...f, last: { text: m.text, createdAt: m.createdAt, mine: mineMsg }, unread: mineMsg || (viewing && !document.hidden) ? f.unread : f.unread + 1 } : f)).sort(byLast) });
           else refresh();
         }
-        else if (d.startsWith('dmx+')) { const x = JSON.parse(d.slice(4)); if (x.contactId === activeRef.current) setMsgs((l) => l && l.filter((m) => m.id !== x.id)); refresh(); }
+        else if (d.startsWith('dmx+')) { const x = JSON.parse(d.slice(4)); if (x.contactId === activeRef.current) setMsgs((l) => l && l.map((m) => (m.id === x.id ? { ...m, deleted: true, text: '' } : m))); refresh(); }
         else if (d.startsWith('contacts') || d.startsWith('seen') || d === 'pres') refresh();
       } catch {}
     };
@@ -186,7 +191,7 @@ export default function ChatHub() {
   function send(e?: FormEvent) {
     e?.preventDefault(); const t = text.trim(); if (!t || !active || !data) return;
     const tmp: Msg = { id: 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), contactId: active, from: data.me.id, to: friend?.userId || '', name: data.me.name, text: t, createdAt: new Date().toISOString(), pending: 'sending' };
-    stick.current = true; setText(''); lastTy.current = 0;
+    stick.current = true; setText(''); lastTy.current = 0; setSendTick((n) => n + 1);
     setMsgs((l) => (l ? [...l, tmp] : l)); post(tmp);
   }
   const retry = (m: Msg) => { setMsgs((l) => l && l.map((x) => (x.id === m.id ? { ...x, pending: 'sending' } : x))); post({ ...m, pending: 'sending' }); };
@@ -200,29 +205,34 @@ export default function ChatHub() {
   async function del(m: Msg) {
     if (m.pending) { setMsgs((l) => l && l.filter((x) => x.id !== m.id)); return; } // belum sampai ke server: cukup buang dari layar
     const r = await fetch(`/api/chat/thread/${m.contactId}`, json('DELETE', { id: m.id }));
-    if (r.ok) setMsgs((l) => l && l.filter((x) => x.id !== m.id)); else toast.error('Pesan tidak bisa dihapus.');
+    if (r.ok) { setMsgs((l) => l && l.map((x) => (x.id === m.id ? { ...x, deleted: true, text: '' } : x))); refresh(); } else toast.error('Pesan tidak bisa dihapus.');
   }
   const copyId = () => { if (data) navigator.clipboard?.writeText(data.me.id).then(() => toast.success('ID kamu disalin.'), () => toast.error('Gagal menyalin.')); };
 
-  const list = (data?.friends || []).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const list = (data?.friends || []).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase()) && (tab === 'all' || f.unread > 0));
   const totalUnread = (data?.friends || []).reduce((n, f) => n + f.unread, 0);
+  const onlineCount = (data?.friends || []).filter((f) => f.online).length;
 
   return (
-    <div className="flex h-[calc(100dvh-9.5rem)] min-h-[26rem] overflow-hidden rounded-3xl border border-ink/10 bg-card shadow-sm md:h-[calc(100dvh-10.5rem)] md:grid md:grid-cols-[20rem_minmax(0,1fr)] lg:grid-cols-[22rem_minmax(0,1fr)]">
+    <div className="a-rise flex h-[calc(100dvh-13rem)] min-h-[26rem] overflow-hidden rounded-[2rem] border border-ink/10 bg-card shadow-xl shadow-ink/5 md:h-[calc(100dvh-14rem)] md:grid md:grid-cols-[20rem_minmax(0,1fr)] lg:grid-cols-[23rem_minmax(0,1fr)]">
       {/* ===== Daftar teman ===== */}
       <aside className={`${active ? 'hidden md:flex' : 'flex'} min-h-0 w-full flex-col border-ink/10 md:border-r`} aria-label="Daftar teman">
-        <div className="space-y-3 border-b border-ink/10 p-3.5 sm:p-4">
-          <div className="flex items-center gap-2">
-            <h1 className="flex min-w-0 flex-1 items-center gap-2 font-display text-xl font-semibold"><FiMessageCircle className="shrink-0 text-moss" /><span className="truncate">Chat</span>
-              {totalUnread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white">{totalUnread}</span>}
+        <div className="space-y-3 border-b border-ink/10 bg-gradient-to-b from-moss/[0.08] to-transparent p-3.5 sm:p-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-moss to-teal-600 text-white shadow-md shadow-moss/30"><FiMessageCircle size={20} /></span>
+            <h1 className="min-w-0 flex-1 font-display text-xl font-semibold leading-tight">
+              <span className="flex items-center gap-2"><span className="truncate">Chat</span>
+                {totalUnread > 0 && <span key={totalUnread} className="a-pop grid h-5 min-w-5 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white shadow-sm shadow-emerald-500/40">{totalUnread}</span>}
+              </span>
+              <span className="mt-0.5 block truncate text-xs font-normal text-ink/50">{data ? `${data.friends.length} teman · ${onlineCount} online` : 'Memuat…'}</span>
             </h1>
-            <button onClick={() => setAddOpen((v) => !v)} aria-expanded={addOpen} aria-label="Tambah teman" title="Tambah teman" className={`grid h-9 w-9 place-items-center rounded-xl transition ${addOpen ? 'bg-moss text-white' : 'bg-ink/5 hover:bg-moss/10 hover:text-moss'}`}><FiUserPlus size={17} /></button>
+            <button onClick={() => setAddOpen((v) => !v)} aria-expanded={addOpen} aria-label="Tambah teman" title="Tambah teman" className={`grid h-10 w-10 place-items-center rounded-xl transition duration-200 active:scale-90 ${addOpen ? 'bg-moss text-white shadow-md shadow-moss/30' : 'bg-ink/5 hover:bg-moss/10 hover:text-moss'}`}><FiUserPlus size={18} className={`transition-transform duration-300 ${addOpen ? 'rotate-[360deg] scale-110' : ''}`} /></button>
           </div>
 
           {addOpen && (
-            <div className="a-rise space-y-2 rounded-2xl bg-ink/5 p-3 text-xs">
+            <div className="a-drop space-y-2 rounded-2xl border border-moss/15 bg-moss/[0.06] p-3 text-xs">
               <p className="text-ink/55">ID kamu (bagikan agar teman bisa menambahkanmu)</p>
-              <button onClick={copyId} disabled={!data} className="flex w-full items-center justify-between gap-2 rounded-xl bg-card px-3 py-2 font-mono text-[12px] transition hover:text-moss"><span className="truncate">{data?.me.id || '…'}</span><FiCopy className="shrink-0" /></button>
+              <button onClick={copyId} disabled={!data} className="flex w-full items-center justify-between gap-2 rounded-xl bg-card px-3 py-2 font-mono text-[12px] shadow-sm transition hover:text-moss active:scale-[.98]"><span className="truncate">{data?.me.id || '…'}</span><FiCopy className="shrink-0" /></button>
               <form onSubmit={addFriend} className="flex gap-2">
                 <input value={uid} onChange={(e) => setUid(e.target.value)} placeholder="Tempel ID pengguna…" aria-label="ID pengguna yang ingin ditambahkan" className="inp !py-2 font-mono text-sm" />
                 <button disabled={adding || !uid.trim()} aria-label="Kirim permintaan teman" title="Kirim permintaan" className="btn grid w-11 shrink-0 place-items-center !px-0"><FiUserPlus size={18} /></button>
@@ -231,36 +241,43 @@ export default function ChatHub() {
           )}
 
           <label className="relative block">
-            <FiSearch aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/40" size={15} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari teman…" aria-label="Cari teman" className="w-full rounded-xl border border-transparent bg-ink/5 py-2 pl-9 pr-3 text-base outline-none transition placeholder:text-ink/40 focus:border-moss focus:bg-card focus:ring-4 focus:ring-moss/15 sm:text-sm" />
+            <FiSearch aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/40" size={15} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari teman…" aria-label="Cari teman" className="w-full rounded-full border border-transparent bg-ink/5 py-2.5 pl-10 pr-4 text-base outline-none transition-all duration-300 placeholder:text-ink/40 focus:border-moss focus:bg-card focus:shadow-lg focus:shadow-moss/10 focus:ring-4 focus:ring-moss/15 sm:text-sm" />
           </label>
+
+          <div role="tablist" aria-label="Filter percakapan" className="relative grid grid-cols-2 rounded-xl bg-ink/5 p-1 text-xs font-medium">
+            <span aria-hidden className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-card shadow-sm transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${tab === 'unread' ? 'translate-x-full' : ''}`} />
+            <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')} className={`relative z-[1] rounded-lg py-1.5 transition-colors ${tab === 'all' ? 'text-moss' : 'text-ink/55 hover:text-ink'}`}>Semua</button>
+            <button role="tab" aria-selected={tab === 'unread'} onClick={() => setTab('unread')} className={`relative z-[1] flex items-center justify-center gap-1.5 rounded-lg py-1.5 transition-colors ${tab === 'unread' ? 'text-moss' : 'text-ink/55 hover:text-ink'}`}>Belum dibaca{totalUnread > 0 && <span key={totalUnread} className="a-pop grid h-4 min-w-4 place-items-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-white">{totalUnread}</span>}</button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {!!data?.incoming.length && (
-            <section className="border-b border-ink/10 p-2"><h2 className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink/45">Permintaan masuk</h2>
-              {data.incoming.map((p) => (
-                <div key={p.contactId} className="a-rise flex items-center gap-3 rounded-xl p-2"><Avatar name={p.name} />
+            <section className="border-b border-ink/10 p-2"><h2 className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink/45"><span className="relative flex h-2 w-2"><span className="c-ping absolute inset-0 rounded-full bg-emerald-400" /><span className="relative h-2 w-2 rounded-full bg-emerald-500" /></span>Permintaan masuk</h2>
+              {data.incoming.map((p, i) => (
+                <div key={p.contactId} style={{ animationDelay: `${i * 50}ms` }} className="a-rise flex items-center gap-3 rounded-2xl bg-emerald-500/[0.07] p-2 ring-1 ring-emerald-500/20"><Avatar name={p.name} />
                   <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-ink/50">{ago(p.createdAt)}</p></div>
-                  <button onClick={() => act(p.contactId, 'accept', `${p.name} sekarang temanmu.`)} aria-label={`Terima ${p.name}`} className="grid h-9 w-9 place-items-center rounded-xl bg-moss text-white transition hover:brightness-110 active:scale-90"><FiCheck /></button>
-                  <button onClick={() => act(p.contactId, 'decline', 'Permintaan ditolak.')} aria-label={`Tolak ${p.name}`} className="grid h-9 w-9 place-items-center rounded-xl border border-ink/15 transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-90"><FiX /></button>
+                  <button onClick={() => act(p.contactId, 'accept', `${p.name} sekarang temanmu.`)} aria-label={`Terima ${p.name}`} className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-moss to-teal-600 text-white shadow-md shadow-moss/25 transition hover:-translate-y-0.5 hover:brightness-110 active:scale-90"><FiCheck /></button>
+                  <button onClick={() => act(p.contactId, 'decline', 'Permintaan ditolak.')} aria-label={`Tolak ${p.name}`} className="grid h-9 w-9 place-items-center rounded-xl border border-ink/15 bg-card transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-90"><FiX /></button>
                 </div>
               ))}
             </section>
           )}
 
           <section className="p-2"><h2 className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink/45">Teman {data ? `(${data.friends.length})` : ''}</h2>
-            {!data && <div className="space-y-2 p-2" aria-hidden>{[0, 1, 2].map((i) => <div key={i} className="flex animate-pulse items-center gap-3"><span className="h-10 w-10 rounded-full bg-ink/10" /><span className="flex-1 space-y-1.5"><span className="block h-3 w-1/2 rounded bg-ink/10" /><span className="block h-2.5 w-3/4 rounded bg-ink/5" /></span></div>)}</div>}
-            {data && !data.friends.length && <p className="px-3 py-8 text-center text-sm text-ink/45">Belum ada teman. Ketuk <FiUserPlus className="inline -mt-0.5" /> lalu tempel ID pengguna untuk mulai chat.</p>}
-            {data && !!data.friends.length && !list.length && <p className="px-3 py-8 text-center text-sm text-ink/45">Tidak ada teman bernama “{q}”.</p>}
-            {list.map((f) => (
-              <button key={f.contactId} onClick={() => setActive(f.contactId)} aria-current={f.contactId === active} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition active:scale-[.99] ${f.contactId === active ? 'bg-moss/10' : 'hover:bg-ink/5'}`}>
+            {!data && <div className="space-y-3 p-2" aria-hidden>{[0, 1, 2, 3].map((i) => <div key={i} className="flex items-center gap-3"><span className="c-shimmer h-11 w-11 rounded-full" /><span className="flex-1 space-y-2"><span className="c-shimmer block h-3 w-1/2 rounded" /><span className="c-shimmer block h-2.5 w-3/4 rounded" /></span></div>)}</div>}
+            {data && !data.friends.length && <div className="a-fade px-3 py-10 text-center"><span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-moss/10 text-moss"><FiUserPlus size={24} /></span><p className="text-sm text-ink/50">Belum ada teman. Ketuk <FiUserPlus className="inline -mt-0.5" /> lalu tempel ID pengguna untuk mulai chat.</p></div>}
+            {data && !!data.friends.length && !list.length && <p className="a-fade px-3 py-8 text-center text-sm text-ink/45">{q.trim() ? <>Tidak ada teman bernama “{q}”.</> : 'Semua pesan sudah dibaca. 🎉'}</p>}
+            {list.map((f, i) => (
+              <button key={f.contactId} onClick={() => setActive(f.contactId)} aria-current={f.contactId === active} style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }} className={`a-rise relative flex w-full items-center gap-3 overflow-hidden rounded-2xl p-2.5 pl-3 text-left transition duration-200 active:scale-[.98] ${f.contactId === active ? 'bg-moss/10 shadow-sm' : 'hover:translate-x-0.5 hover:bg-ink/5'}`}>
+                {f.contactId === active && <span aria-hidden className="a-fade absolute inset-y-3 left-0 w-1 rounded-r-full bg-moss" />}
                 <Avatar name={f.name} online={f.online} size="lg" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2"><span className={`truncate text-sm ${f.unread ? 'font-semibold' : 'font-medium'}`}>{f.name}</span>{f.last && <span className={`shrink-0 text-[10px] ${f.unread ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-ink/40'}`}>{hm(f.last.createdAt)}</span>}</span>
                   <span className={`mt-0.5 flex items-center gap-1 text-xs ${f.unread ? 'text-ink/80' : 'text-ink/55'}`}>
                     <span className="min-w-0 flex-1 truncate">{typing[f.contactId] ? <Typing /> : f.last ? `${f.last.mine ? 'Kamu: ' : ''}${f.last.text}` : f.online ? 'Online' : 'Belum ada pesan'}</span>
-                    {f.unread > 0 && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white">{f.unread}</span>}
+                    {f.unread > 0 && <span key={f.unread} className="a-pop grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white shadow-sm shadow-emerald-500/40">{f.unread}</span>}
                   </span>
                 </span>
               </button>
@@ -270,9 +287,9 @@ export default function ChatHub() {
           {!!data?.outgoing.length && (
             <section className="border-t border-ink/10 p-2"><h2 className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink/45">Menunggu persetujuan</h2>
               {data.outgoing.map((p) => (
-                <div key={p.contactId} className="flex items-center gap-3 rounded-xl p-2"><Avatar name={p.name} />
+                <div key={p.contactId} className="a-rise flex items-center gap-3 rounded-xl p-2"><Avatar name={p.name} />
                   <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-ink/50">Dikirim {ago(p.createdAt)}</p></div>
-                  <button onClick={() => act(p.contactId, 'cancel', 'Permintaan dibatalkan.')} className="rounded-lg border border-ink/15 px-2.5 py-1.5 text-xs transition hover:bg-ink/5">Batalkan</button>
+                  <button onClick={() => act(p.contactId, 'cancel', 'Permintaan dibatalkan.')} className="rounded-lg border border-ink/15 px-2.5 py-1.5 text-xs transition hover:bg-ink/5 active:scale-95">Batalkan</button>
                 </div>
               ))}
             </section>
@@ -281,22 +298,36 @@ export default function ChatHub() {
       </aside>
 
       {/* ===== Percakapan (layar penuh di ponsel) ===== */}
-      <section className={`${active ? 'fixed inset-0 z-[45] flex bg-card md:static md:z-auto' : 'hidden md:flex'} min-h-0 min-w-0 flex-1 flex-col`} aria-label="Percakapan">
+      <section key={active || 'none'} className={`${active ? 'c-open fixed inset-0 z-[45] flex bg-card md:static md:z-auto' : 'hidden md:flex'} min-h-0 min-w-0 flex-1 flex-col`} aria-label="Percakapan">
         {!friend ? (
-          <div className="grid flex-1 place-items-center p-6 text-center text-ink/45"><div><span className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-3xl bg-moss/10 text-moss"><FiMessageCircle size={28} /></span><p className="font-medium text-ink/70">Mulai mengobrol</p><p className="mt-1 text-sm">Pilih teman di daftar untuk membuka percakapan.</p></div></div>
+          <div className="c-wall relative grid flex-1 place-items-center overflow-hidden p-6 text-center text-ink/45">
+            <span aria-hidden className="a-float pointer-events-none absolute -left-10 top-10 h-52 w-52 rounded-full bg-moss/10 blur-3xl" />
+            <span aria-hidden className="a-float pointer-events-none absolute -right-10 bottom-10 h-60 w-60 rounded-full bg-sky-400/10 blur-3xl [animation-delay:-4s]" />
+            <div className="a-rise relative">
+              <span className="relative mx-auto mb-5 grid h-20 w-20 place-items-center">
+                <span aria-hidden className="c-ring absolute inset-0 rounded-3xl bg-moss/25" />
+                <span aria-hidden className="c-ring absolute inset-0 rounded-3xl bg-moss/25 [animation-delay:1.3s]" />
+                <span className="a-float relative grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-moss to-teal-600 text-white shadow-xl shadow-moss/30"><FiMessageCircle size={32} /></span>
+              </span>
+              <p className="font-display text-lg font-semibold text-ink/80">Mulai mengobrol</p>
+              <p className="mt-1 text-sm">Pilih teman di daftar untuk membuka percakapan.</p>
+            </div>
+          </div>
         ) : (
           <>
-            <header className="flex items-center gap-2 border-b border-ink/10 bg-card px-2 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:gap-3 sm:px-4 md:pt-2.5">
+            <header className="relative z-[2] flex items-center gap-2 border-b border-ink/10 bg-card/80 px-2 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] shadow-sm backdrop-blur-xl sm:gap-3 sm:px-4 md:pt-2.5">
               <button onClick={() => setActive(null)} aria-label="Kembali ke daftar teman" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl transition hover:bg-ink/5 active:scale-90 md:hidden"><FiArrowLeft size={20} /></button>
               <Avatar name={friend.name} online={friend.online} size="lg" />
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold sm:text-base">{friend.name}</p><p className="truncate text-xs">{typing[friend.contactId] ? <Typing name={friend.name} /> : <Status online={friend.online} lastSeen={friend.lastSeen} />}</p></div>
-              <button onClick={() => { if (confirm(`Hapus ${friend.name} dari teman? Riwayat chat kalian juga dihapus.`)) act(friend.contactId, 'remove', 'Teman dihapus.'); }} aria-label="Hapus teman" title="Hapus teman" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink/40 transition hover:bg-rose-500/10 hover:text-rose-500"><FiUserMinus size={17} /></button>
+              <button onClick={() => { if (confirm(`Hapus ${friend.name} dari teman? Riwayat chat kalian juga dihapus.`)) act(friend.contactId, 'remove', 'Teman dihapus.'); }} aria-label="Hapus teman" title="Hapus teman" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink/40 transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-90"><FiUserMinus size={17} /></button>
             </header>
 
-            <div className="relative min-h-0 flex-1 bg-ink/[0.03]">
-              <div ref={box} onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80; stick.current = near; setAtBottom(near); }} className="h-full overflow-y-auto overscroll-contain px-3 py-4 sm:px-5" role="log" aria-live="polite">
-                {msgs === null && <p className="py-10 text-center text-sm text-ink/45">Memuat pesan…</p>}
-                {msgs?.length === 0 && <p className="mx-auto my-10 max-w-[16rem] rounded-2xl bg-card px-4 py-3 text-center text-sm text-ink/55 ring-1 ring-ink/10">Belum ada pesan. Sapa {friend.name.split(/\s+/)[0]}!</p>}
+            <div className="c-wall relative min-h-0 flex-1 overflow-hidden bg-ink/[0.025]">
+              <span aria-hidden className="a-float pointer-events-none absolute -left-10 top-10 h-48 w-48 rounded-full bg-moss/10 blur-3xl" />
+              <span aria-hidden className="a-float pointer-events-none absolute -right-10 bottom-10 h-56 w-56 rounded-full bg-sky-400/10 blur-3xl [animation-delay:-4s]" />
+              <div ref={box} onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80; stick.current = near; setAtBottom(near); }} className="relative z-[1] h-full overflow-y-auto overscroll-contain px-3 py-4 sm:px-5" role="log" aria-live="polite">
+                {msgs === null && <div className="space-y-3 py-2" aria-label="Memuat pesan">{['w-40', 'ml-auto w-56', 'w-32', 'ml-auto w-44', 'w-52'].map((w, i) => <div key={i} className={`c-shimmer h-10 rounded-2xl ${w}`} />)}</div>}
+                {msgs?.length === 0 && <p className="a-rise mx-auto my-10 max-w-[16rem] rounded-2xl bg-card px-4 py-3 text-center text-sm text-ink/55 shadow-sm ring-1 ring-ink/10">👋 Belum ada pesan. Sapa {friend.name.split(/\s+/)[0]}!</p>}
                 {msgs?.map((m, i) => {
                   const mine = m.from === data!.me.id; const prev = msgs[i - 1]; const next = msgs[i + 1];
                   const seen = mine && !!friend.peerSeen && m.createdAt <= friend.peerSeen; // lawan bicara membuka chat setelah pesan ini terkirim
@@ -306,22 +337,29 @@ export default function ChatHub() {
                   const tail = !next || next.from !== m.from || new Date(next.createdAt).toDateString() !== new Date(m.createdAt).toDateString() || Date.parse(next.createdAt) - Date.parse(m.createdAt) > 5 * 60000;
                   return (
                     <div key={m.cid || m.id}>
-                      {newDay && <p className="my-3 flex justify-center"><span className="rounded-full bg-card px-3 py-1 text-[11px] font-medium text-ink/55 shadow-sm ring-1 ring-ink/10">{day(m.createdAt)}</span></p>}
-                      <div className={`group a-rise flex ${mine ? 'justify-end' : 'justify-start'} ${head ? 'mt-3' : 'mt-0.5'}`}>
+                      {newDay && <p className="a-fade my-4 flex justify-center"><span className="rounded-full bg-card/90 px-3.5 py-1 text-[11px] font-medium text-ink/55 shadow-sm ring-1 ring-ink/10 backdrop-blur">{day(m.createdAt)}</span></p>}
+                      <div className={`group ${mine ? 'c-msg-r justify-end' : 'c-msg-l justify-start'} flex ${head ? 'mt-3' : 'mt-0.5'}`}>
                         <div className={`flex min-w-0 max-w-[86%] flex-col sm:max-w-[72%] ${mine ? 'items-end' : 'items-start'}`}>
                           <div className={`flex min-w-0 max-w-full items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
-                            <div className={`flow-root min-w-0 rounded-2xl px-3 py-1.5 text-sm shadow-sm ${mine ? 'bg-moss text-white' : 'bg-card ring-1 ring-ink/10'} ${tail ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}>
-                              <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</span>
-                              <span className={`float-right ml-3 mt-2 inline-flex items-center gap-1 text-[10px] leading-none ${mine ? 'text-white/70' : 'text-ink/45'}`}>{hm(m.createdAt)}{mine && <Ticks seen={seen} pending={!!m.pending} />}</span>
-                            </div>
-                            {mine && m.pending !== 'sending' && <button onClick={() => del(m)} aria-label="Hapus pesan" title="Hapus" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/30 opacity-0 transition hover:bg-rose-500/10 hover:text-rose-500 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"><FiTrash2 size={13} /></button>}
+                            {m.deleted ? (
+                              <div key="gone" className="c-gone flow-root min-w-0 rounded-[1.25rem] border border-dashed border-ink/20 bg-ink/[0.03] px-3.5 py-2 text-sm italic text-ink/45">
+                                <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><FiSlash size={13} className="shrink-0" />{mine ? 'Kamu menghapus pesan ini' : 'Pesan ini telah dihapus'}</span>
+                                <span className="float-right ml-3 mt-2 text-[10px] not-italic leading-none text-ink/40">{hm(m.createdAt)}</span>
+                              </div>
+                            ) : (<>
+                              <div className={`flow-root min-w-0 rounded-[1.25rem] px-3.5 py-2 text-sm transition-shadow duration-200 hover:shadow-md ${mine ? 'bg-gradient-to-br from-moss to-moss/85 text-white shadow-md shadow-moss/20' : 'bg-card shadow-sm ring-1 ring-ink/10'} ${m.pending === 'sending' ? 'opacity-80' : ''} ${tail ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}>
+                                <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</span>
+                                <span className={`float-right ml-3 mt-2 inline-flex items-center gap-1 text-[10px] leading-none ${mine ? 'text-white/70' : 'text-ink/45'}`}>{hm(m.createdAt)}{mine && <Ticks seen={seen} pending={!!m.pending} />}</span>
+                              </div>
+                              {mine && m.pending !== 'sending' && <button onClick={() => del(m)} aria-label="Hapus pesan" title="Hapus" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/30 opacity-0 transition hover:bg-rose-500/10 hover:text-rose-500 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"><FiTrash2 size={13} /></button>}
+                            </>)}
                           </div>
                           {m.pending === 'failed' && (
-                            <span role="alert" className="flex items-center gap-2 px-1 pt-0.5 text-[11px] font-medium text-rose-500">Gagal terkirim
+                            <span role="alert" className="a-shake flex items-center gap-2 px-1 pt-0.5 text-[11px] font-medium text-rose-500">Gagal terkirim
                               <button type="button" onClick={() => retry(m)} className="underline underline-offset-2 hover:text-rose-600">Coba lagi</button>
                             </span>
                           )}
-                          {lastMine && seen && !m.pending && <span className="px-1 pt-0.5 text-[10px] font-medium text-sky-500">Dilihat</span>}
+                          {lastMine && seen && !m.pending && !m.deleted && <span className="a-fade px-1 pt-0.5 text-[10px] font-medium text-sky-500">Dilihat</span>}
                         </div>
                       </div>
                     </div>
@@ -329,21 +367,22 @@ export default function ChatHub() {
                 })}
                 {msgs && typing[friend.contactId] && (
                   <div className="a-rise mt-3 flex justify-start">
-                    <span role="status" aria-label={`${friend.name} sedang mengetik`} className="inline-flex items-center gap-1 rounded-2xl rounded-bl-md bg-card px-4 py-3 shadow-sm ring-1 ring-ink/10">
-                      {[0, 1, 2].map((i) => <span key={i} aria-hidden className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink/45" style={{ animationDelay: `${i * 150}ms` }} />)}
-                    </span>
+                    <span role="status" aria-label={`${friend.name} sedang mengetik`} className="inline-flex items-center rounded-2xl rounded-bl-md bg-card px-4 py-3 shadow-sm ring-1 ring-ink/10"><Wave className="bg-ink/50" size="h-1.5 w-1.5" /></span>
                   </div>
                 )}
               </div>
               {!atBottom && (
-                <button onClick={toBottom} aria-label="Ke pesan terbaru" className="a-rise absolute bottom-3 right-3 grid h-10 w-10 place-items-center rounded-full bg-card text-ink/70 shadow-lg ring-1 ring-ink/10 transition hover:text-moss active:scale-90 sm:right-5"><FiChevronDown size={20} /></button>
+                <button onClick={toBottom} aria-label="Ke pesan terbaru" className="a-pop absolute bottom-3 right-3 z-[2] grid h-10 w-10 place-items-center rounded-full bg-card text-ink/70 shadow-lg ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:text-moss active:scale-90 sm:right-5"><FiChevronDown size={20} /></button>
               )}
             </div>
 
-            <form onSubmit={send} className="flex items-end gap-2 border-t border-ink/10 bg-card p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-3 md:pb-3">
-              <textarea ref={ta} value={text} onChange={(e) => onType(e.target.value)} onKeyDown={onKey} rows={1} maxLength={1000} placeholder="Tulis pesan…" aria-label="Tulis pesan (Enter kirim, Shift+Enter baris baru)"
-                className="max-h-32 min-h-[2.75rem] min-w-0 flex-1 resize-none rounded-2xl border border-ink/10 bg-ink/5 px-4 py-2.5 text-base leading-snug outline-none transition placeholder:text-ink/40 focus:border-moss focus:bg-card focus:ring-4 focus:ring-moss/15 sm:text-sm" />
-              <button type="submit" disabled={!text.trim()} aria-label="Kirim" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-moss text-white shadow-md shadow-moss/30 transition hover:brightness-110 active:scale-90 disabled:opacity-40 disabled:shadow-none"><FiSend size={18} /></button>
+            <form onSubmit={send} className="relative bg-card px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-3 md:pb-3">
+              {text.length > 800 && <span className={`a-fade absolute right-6 top-0 -translate-y-0.5 text-[10px] font-medium ${text.length >= 1000 ? 'text-rose-500' : 'text-ink/40'}`}>{text.length}/1000</span>}
+              <div className="flex items-end gap-2 rounded-[1.75rem] border border-ink/10 bg-ink/[0.04] p-1.5 pl-4 transition-all duration-300 focus-within:border-moss focus-within:bg-card focus-within:shadow-lg focus-within:shadow-moss/10 focus-within:ring-4 focus-within:ring-moss/15">
+                <textarea ref={ta} value={text} onChange={(e) => onType(e.target.value)} onKeyDown={onKey} rows={1} maxLength={1000} placeholder="Tulis pesan…" aria-label="Tulis pesan (Enter kirim, Shift+Enter baris baru)"
+                  className="max-h-32 min-h-[2.5rem] min-w-0 flex-1 resize-none bg-transparent py-2 text-base leading-snug outline-none placeholder:text-ink/40 sm:text-sm" />
+                <button type="submit" disabled={!text.trim()} aria-label="Kirim" className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-moss to-teal-600 text-white shadow-lg shadow-moss/30 transition duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-90 disabled:translate-y-0 disabled:from-ink/10 disabled:to-ink/10 disabled:text-ink/30 disabled:shadow-none"><FiSend key={sendTick} size={18} className={`${sendTick ? 'c-fly' : ''} -translate-x-px translate-y-px`} /></button>
+              </div>
             </form>
           </>
         )}

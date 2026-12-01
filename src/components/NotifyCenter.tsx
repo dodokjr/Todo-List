@@ -91,9 +91,9 @@ export default function NotifyCenter({ uid }: { uid: string }) {
           playSound('chat'); notifyDesktop(`Pesan baru dari ${m.name}`, text, 'dm:' + m.contactId, `/dashboard/chat?c=${m.contactId}`);
         } else if (d.startsWith('gchat+')) {
           const m = JSON.parse(d.slice(6)); if (m.userId === uid) return;
-          if (!document.hidden && document.body.dataset.gchat === m.wid) { playSound('soft'); return; } // chat grup ini sedang dibuka
-          const text = String(m.text).slice(0, 120);
-          addNotif(uid, { id: 'g:' + m.id, kind: 'group', title: `${m.name} · ${m.wsName}`, body: text, href: `/dashboard/${m.wid}?view=chat`, group: 'g:' + m.wid });
+          if (!m.mention && !document.hidden && document.body.dataset.gchat === m.wid) { playSound('soft'); return; } // chat grup ini sedang dibuka
+          const text = (m.mention ? '@ ' : '') + String(m.text).slice(0, 120); // m.mention: kamu di-@mention di pesan ini
+          addNotif(uid, { id: 'g:' + m.id, kind: 'group', title: m.mention ? `${m.name} menyebutmu · ${m.wsName}` : `${m.name} · ${m.wsName}`, body: text, href: `/dashboard/${m.wid}?view=chat`, group: 'g:' + m.wid });
           if (!allows('group')) return;
           toast.chat({ sender: m.name, message: text, title: `Chat grup · ${m.wsName}`, href: `/dashboard/${m.wid}?view=chat`, group: 'g:' + m.wid, key: m.id });
           playSound('chat'); notifyDesktop(`${m.wsName} · ${m.name}`, text, 'g:' + m.wid, `/dashboard/${m.wid}?view=chat`);
@@ -104,11 +104,12 @@ export default function NotifyCenter({ uid }: { uid: string }) {
         } else if (d.startsWith('task+')) {
           // Tugas diberikan kepadamu / tugas yang kamu buat diselesaikan orang lain
           const n = JSON.parse(d.slice(5)); const href = `/dashboard/${n.wid}`; const assigned = n.kind === 'assigned';
-          const title = assigned ? 'Tugas baru untukmu' : 'Tugas selesai'; const body = `${n.by} ${assigned ? 'menugaskan' : 'menyelesaikan'} “${String(n.title).slice(0, 80)}” · ${n.wsName}`;
+          const mention = n.kind === 'mention';
+          const title = assigned ? 'Tugas baru untukmu' : mention ? 'Kamu disebut' : 'Tugas selesai'; const body = `${n.by} ${assigned ? 'menugaskan' : mention ? 'menyebutmu di' : 'menyelesaikan'} “${String(n.title).slice(0, 80)}” · ${n.wsName}`;
           addNotif(uid, { id: `tk:${n.kind}:${n.tid}:${n.at}`, kind: 'task', title, body, href, group: 'task:' + n.wid });
           if (!allows('task')) return;
           toast.chat({ sender: n.by, message: `“${String(n.title).slice(0, 80)}”`, title: `${title} · ${n.wsName}`, href, group: 'task:' + n.wid, key: `tk:${n.tid}:${n.at}` });
-          playSound(assigned ? 'request' : 'soft'); notifyDesktop(title, body, 'task:' + n.wid, href);
+          playSound(assigned || mention ? 'request' : 'soft'); notifyDesktop(title, body, 'task:' + n.wid, href);
         } else if (d.startsWith('group+')) {
           // Permintaan gabung grup privat (untuk admin) dan hasil keputusan admin (untuk pemohon)
           const n = JSON.parse(d.slice(6)); const href = `/dashboard/${n.wid}`;

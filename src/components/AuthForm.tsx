@@ -38,8 +38,9 @@ const PREVIEW = [
   { t: 'Kirim laporan ke klien', done: false },
 ];
 
-export default function AuthForm({ mode, token, email }: { mode: string; token?: string; email?: string }) {
+export default function AuthForm({ mode, token, email, next }: { mode: string; token?: string; email?: string; next?: string }) {
   const c = C[mode];
+  const nq = next ? `?next=${encodeURIComponent(next)}` : ''; // tautan silang masuk/daftar tetap membawa tujuan
   const r = useRouter();
   const [v, setV] = useState<Record<string, string>>({ token: token || '', email: email || '' });
   const [err, setErr] = useState('');
@@ -56,7 +57,9 @@ export default function AuthForm({ mode, token, email }: { mode: string; token?:
     if (!res.ok) { toast.error(d.error || 'Terjadi kesalahan. Coba lagi.'); return setErr(d.error); }
     toast.success(c.api === 'forgot' ? 'Permintaan diproses. Cek email kamu.' : c.api === 'reset' ? 'Kata sandi diperbarui. Silakan masuk.' : c.api === 'register' ? 'Akun berhasil dibuat. Selamat datang!' : 'Berhasil masuk.');
     if (c.api === 'forgot') return setMsg(d.dev ? `Mode dev, token kamu: ${d.dev}` : 'Jika email terdaftar, token sudah dikirim. Berlaku 15 menit.');
-    r.push(d.dev ? '/developer' : c.api === 'reset' ? '/login' : '/dashboard'); r.refresh();
+    // next: tujuan setelah masuk (hanya jalur internal, mis. /join/ABCD1234 dari tautan undangan)
+    const back = next && /^\/(?!\/)[\w\-./%?=&]*$/.test(next) ? next : '/dashboard';
+    r.push(d.dev ? '/developer' : c.api === 'reset' ? '/login' : back); r.refresh();
   }
 
   const hi = mode === 'register' ? 'Mulai rapikan harimu' : mode === 'login' ? 'Selamat datang kembali' : 'Tenang, kita pulihkan akunmu';
@@ -203,11 +206,11 @@ export default function AuthForm({ mode, token, email }: { mode: string; token?:
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-ink/10 pt-5 text-sm text-ink/70 [&_a]:transition [&_a:hover]:text-ink">
             {mode === 'login' ? (
               <>
-                <Link href="/register">Belum punya akun? <b className="text-moss">Daftar</b></Link>
+                <Link href={`/register${nq}`}>Belum punya akun? <b className="text-moss">Daftar</b></Link>
                 <Link href="/forgot-password">Lupa password?</Link>
               </>
             ) : mode === 'register' ? (
-              <Link href="/login">Sudah punya akun? <b className="text-moss">Masuk</b></Link>
+              <Link href={`/login${nq}`}>Sudah punya akun? <b className="text-moss">Masuk</b></Link>
             ) : mode === 'forgot-password' ? (
               <>
                 <Link href="/login">Kembali ke masuk</Link>

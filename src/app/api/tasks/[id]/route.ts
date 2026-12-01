@@ -5,6 +5,8 @@ import { db } from '@/lib/db';
 import { emit } from '@/lib/bus';
 import { logEv } from '@/lib/log';
 import { notifyAssigned, notifyDone } from '@/lib/tasknotify';
+import { cleanLabels, cleanLinks, parseItems } from '@/lib/taskx';
+import { DONE_TEXT } from '@/lib/streak';
 const LBL: Record<string, string> = { todo: 'Akan dikerjakan', doing: 'Sedang berjalan', done: 'Selesai' };
 function nextDue(d: string, r: string) {
   const x = new Date((d || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z');
@@ -18,20 +20,29 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const { t, u } = g; const b = await req.json().catch(() => null); const p: any = {}; const acts: string[] = [];
   if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Data tidak valid' }, { status: 400 }); // sebelumnya body kosong/rusak menyebabkan error 500
   for (const k of ['title', 'status', 'priority', 'due', 'assignee', 'start', 'checklist', 'repeat']) if (k in b) p[k] = String(b[k]);
-  if ('due' in p) p.reminded = '';
-  if (p.status && p.status !== t.status) acts.push(`memindahkan ke "${LBL[p.status] || p.status}"`);
+  if ('labels' in b) p.labels = cleanLabels(b.labels);
+  if ('links' in b) p.links = cleanLinks(b.links);
+  if ('remind' in b) p.remind = ['0', '1', '2', '3', '7'].includes(String(b.remind)) ? String(b.remind) : '';
+  if ('due' in p || 'remind' in p) p.reminded = '';
+  if (p.status && p.status !== t.status) acts.push(p.status === 'done' ? DONE_TEXT : `memindahkan ke "${LBL[p.status] || p.status}"`);
+  if ('labels' in p && p.labels !== (t.labels || '')) acts.push('mengubah label');
   if ('assignee' in p && p.assignee !== t.assignee) acts.push('mengubah penanggung jawab');
   if ('due' in p && p.due !== t.due) acts.push(`mengubah tenggat menjadi ${p.due || 'kosong'}`);
   if (p.status === 'done' && t.status !== 'done' && t.repeat) { // tugas berulang: buat salinan berikutnya
     const due = nextDue(t.due, t.repeat);
     const items = (() => { try { return JSON.parse(t.checklist || '[]').map((x: any) => ({ ...x, d: false })); } catch { return []; } })();
-    await db.createTask({ ...t, id: nanoid(), status: 'todo', due, start: '', checklist: JSON.stringify(items), timeSec: '0', timerStart: '', reminded: '', createdAt: new Date().toISOString() });
+    await db.createTask({ ...t, labels: t.labels || '', links: t.links || '', remind: t.remind || '', id: nanoid(), status: 'todo', due, start: '', checklist: JSON.stringify(items), timeSec: '0', timerStart: '', reminded: '', createdAt: new Date().toISOString() });
     p.repeat = ''; acts.push(`membuat tugas berulang berikutnya (${due})`);
   }
   await db.updateTask(params.id, p);
   for (const a of acts) await logEv(t.workspaceId, t.id, u, 'activity', a);
   emit(t.workspaceId, 'tasks');
   if ('assignee' in p && p.assignee !== t.assignee) await notifyAssigned({ id: t.id, workspaceId: t.workspaceId, title: p.title || t.title, assignee: p.assignee }, u);
+  // Subtugas yang baru diberikan ke seseorang: beri tahu orangnya
+  if ('checklist' in p) {
+    const before = new Map(parseItems(t.checklist).map((x) => [x.i, x.a || '']));
+    for (const x of parseItems(p.checklist)) if (x.a && x.a !== (before.get(x.i) || '')) await notifyAssigned({ id: t.id, workspaceId: t.workspaceId, title: `${x.t} (${p.title || t.title})`, assignee: x.a }, u);
+  }
   if (p.status === 'done' && t.status !== 'done') await notifyDone({ id: t.id, workspaceId: t.workspaceId, title: p.title || t.title, createdBy: t.createdBy }, u);
   return NextResponse.json({ ok: 1 });
 }

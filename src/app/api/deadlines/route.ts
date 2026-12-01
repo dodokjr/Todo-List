@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { addDays } from '@/lib/taskx';
 export const dynamic = 'force-dynamic';
 // Tugas milik pengguna yang belum selesai dan tenggatnya <= ?to=YYYY-MM-DD (tanggal perangkat). Dipakai untuk notifikasi tenggat.
+// Tugas dengan pengingat kustom (remind = N hari sebelum tenggat) masuk daftar mulai N hari sebelum tenggatnya, bukan hanya H-1.
 // Hasil disimpan 60 detik di memori agar polling dari beberapa tab tidak membebani database.
 const g = globalThis as any;
 const cache: Map<string, { t: number; to: string; data: unknown[] }> = g.__dl || (g.__dl = new Map());
@@ -14,7 +16,7 @@ export async function GET(req: Request) {
   const ws = await db.listWorkspaces(u);
   const lists = await Promise.all(ws.map(async (w) => ((await db.listTasks(w.id)) || []).map((t) => ({ t, w }))));
   const data = lists.flat()
-    .filter(({ t }) => t.status !== 'done' && !!t.due && t.due <= to && (t.assignee ? t.assignee === u : t.createdBy === u))
+    .filter(({ t }) => t.status !== 'done' && !!t.due && (t.remind ? addDays(t.due, -Number(t.remind)) <= addDays(to, -1) : t.due <= to) && (t.assignee ? t.assignee === u : t.createdBy === u))
     .map(({ t, w }) => ({ id: t.id, title: t.title, due: t.due, wid: w.id, ws: w.name }))
     .sort((a, b) => a.due.localeCompare(b.due)).slice(0, 50);
   if (cache.size > 500) cache.clear();

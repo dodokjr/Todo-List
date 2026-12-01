@@ -7,7 +7,7 @@ import { toast } from '@/lib/toast';
 import type { PendingIn, PendingOut } from '@/lib/requests';
 import {
   FiColumns, FiBarChart2, FiCalendar, FiPieChart, FiCompass, FiFolderPlus, FiSearch, FiSettings, FiMoon,
-  FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser, FiMessageSquare, FiBookOpen,
+  FiSun, FiZap, FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser, FiMessageSquare, FiBookOpen,
 } from 'react-icons/fi';
 import { Dot, Status, useTick } from './Presence';
 import { everyVisible } from '@/lib/visible';
@@ -191,6 +191,8 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
       <section aria-labelledby="ap-more" className="space-y-3">
         <h2 id="ap-more" className="font-display text-xl font-semibold">Grup & akun</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Tile i={2} href="/dashboard/chat/ai" icon={<FiZap size={20} />} title="Chat AI" desc="Tanya Gemini soal tugas, minta rencana" />
+          <Tile i={3} href="/dashboard/hari-ini" icon={<FiSun size={20} />} title="Hari Ini" desc="Semua tugasmu, streak, dan saran AI" />
           <Tile i={4} href="/dashboard#jelajah" icon={<FiCompass size={20} />} title="Jelajahi grup publik" desc="Gabung komunitas terbuka tanpa ID" />
           <Tile i={5} href="/dashboard" icon={<FiFolderPlus size={20} />} title="Buat atau gabung grup" desc="Grup privat butuh persetujuan admin" />
           <Tile i={6} onClick={openPalette} icon={<FiSearch size={20} />} title="Pencarian cepat" desc="Ctrl/⌘ + K untuk cari dan perintah" />

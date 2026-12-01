@@ -7,7 +7,7 @@ import {
   FiPlus, FiTrash2, FiCopy, FiCheck, FiEdit2, FiSearch, FiX,
   FiColumns, FiBarChart2, FiCalendar, FiPieChart,
   FiMessageSquare, FiLayers, FiActivity, FiAlertCircle, FiSun, FiCheckCircle,
-  FiChevronLeft, FiChevronRight, FiGlobe, FiLock, FiRefreshCw, FiUser } from 'react-icons/fi';
+  FiChevronLeft, FiChevronRight, FiGlobe, FiLock, FiRefreshCw, FiUser, FiUsers, FiZap, FiShare2, FiTag } from 'react-icons/fi';
 import DateField from './DateField';
 import Hero from './Hero';
 import Members, { type M } from './Members';
@@ -17,11 +17,17 @@ import Timeline from './Timeline';
 import Calendar from './Calendar';
 import Report from './Report';
 import Chat, { CHAT_EVENT } from './Chat';
+import Workload from './Workload';
+import FocusMode from './FocusMode';
+import AiPlanner from './AiPlanner';
+import DataTools from './DataTools';
+import { confetti } from '@/lib/confetti';
+import { labelTone, parseLabels } from '@/lib/taskx';
 import { RESYNC_EVENT } from './PresenceBeacon';
 import type { Ev } from '@/lib/types';
 import { COLS, type T } from './t';
 
-type Props = { ws: { id: string; name: string; type: string; code: string; visibility?: string; description?: string }; init: T[]; me: string; isAdmin: boolean; view?: string };
+type Props = { ws: { id: string; name: string; type: string; code: string; visibility?: string; description?: string }; init: T[]; me: string; isAdmin: boolean; view?: string; find?: string };
 type QF = 'all' | 'active' | 'late' | 'today' | 'done';
 
 const VIEWS = [
@@ -29,8 +35,10 @@ const VIEWS = [
   ['timeline', 'Timeline', FiBarChart2],
   ['calendar', 'Kalender', FiCalendar],
   ['report', 'Laporan', FiPieChart],
+  ['workload', 'Beban', FiUsers], // khusus grup tim
   ['chat', 'Chat', FiMessageSquare], // khusus grup tim
 ] as const;
+const teamOnly = (k: string) => k === 'chat' || k === 'workload';
 
 // Penanda warna per kolom (urutan mengikuti COLS)
 const DOTS = ['bg-ink/30', 'bg-accent', 'bg-moss'];
@@ -61,11 +69,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
 // Tanggal lokal (bukan UTC) supaya "hari ini" benar untuk WIB
 const localIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
+export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) {
   const r = useRouter();
   const team = ws.type === 'team';
   const [tasks, setTasks] = useState(init);
-  const [view, setView] = useState<string>(VIEWS.some(([k]) => k === v0 && (k !== 'chat' || ws.type === 'team')) ? (v0 as string) : 'board');
+  const [view, setView] = useState<string>(VIEWS.some(([k]) => k === v0 && (!teamOnly(k) || ws.type === 'team')) ? (v0 as string) : 'board');
   const [unread, setUnread] = useState(0); // pesan chat baru saat tab Chat tidak dibuka
   const viewRef = useRef('board');
   const [title, setTitle] = useState('');
@@ -73,7 +81,12 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
   const [due, setDue] = useState('');
   const [as, setAs] = useState('');
   const [ms, setMs] = useState<M[]>([]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(find || ''); // ?find= dari pencarian cepat / halaman Hari Ini
+  const [lf, setLf] = useState(''); // filter label
+  const [who, setWho] = useState<string | null>(null); // filter anggota (dari tampilan Beban)
+  const [focusId, setFocusId] = useState<string | null>(null); // tugas yang sedang dalam mode fokus
+  const [aiOpen, setAiOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [mine, setMine] = useState(false);
   const [qf, setQf] = useState<QF>('all'); // filter cepat dari kartu statistik
   const [pf, setPf] = useState(''); // filter prioritas
@@ -181,13 +194,17 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
       requestAnimationFrame(() => setShake(true)); // mulai ulang animasi getar
       return;
     }
-    const x = await fetch(url, { method: 'POST', body: JSON.stringify({ title: title.trim(), priority: pr, due, assignee: team ? as : me }) });
+    // Ketik #label di judul untuk memberi label, mis. "Desain logo #branding #urgent"
+    const tags = [...title.matchAll(/(^|\s)#([\p{L}\p{N}_-]{1,20})/gu)].map((m) => m[2]);
+    const clean = title.replace(/(^|\s)#[\p{L}\p{N}_-]{1,20}/gu, ' ').replace(/\s+/g, ' ').trim() || title.trim();
+    const x = await fetch(url, { method: 'POST', body: JSON.stringify({ title: clean, priority: pr, due, assignee: team ? as : me, labels: tags }) });
     if (!x.ok) { const m = (await x.json().catch(() => ({}))).error || 'Gagal menambah tugas'; setErr(m); toast.error(m); return; }
     toast.success('Tugas ditambahkan.');
     setErr(''); setTitle(''); setDue(''); setAs(''); setTried(false); setShake(false); load();
   };
   const failed = () => { toast.error('Perubahan gagal disimpan. Data dimuat ulang.'); load(); };
   const patch = (id: string, p: Partial<T>) => {
+    if (p.status === 'done' && tasks.find((x) => x.id === id)?.status !== 'done') confetti(); // rayakan tugas selesai
     setTasks((t) => t.map((x) => (x.id === id ? { ...x, ...p } : x)));
     fetch('/api/tasks/' + id, { method: 'PATCH', body: JSON.stringify(p) }).then((r) => { if (!r.ok) failed(); }).catch(failed);
   };
@@ -245,6 +262,11 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
     const x = await fetch('/api/workspaces/' + ws.id, { method: 'DELETE' });
     if (x.ok) { toast.success('Tim dihapus beserta semua tugasnya.'); gone(); } else { const m = (await x.json().catch(() => ({}))).error || 'Gagal menghapus tim'; setErr(m); toast.error(m); }
   };
+  const copyInvite = () => {
+    navigator.clipboard.writeText(`${location.origin}/join/${ws.code}`);
+    toast.success('Tautan undangan disalin. Bagikan ke calon anggota.');
+    setLinkCopied(true); setTimeout(() => setLinkCopied(false), 1500);
+  };
   const copy = () => {
     navigator.clipboard.writeText(ws.code);
     toast.success('ID tim disalin ke papan klip.');
@@ -277,9 +299,12 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
     : qf === 'today' ? t.status !== doneKey && t.due === today
     : t.status === doneKey;
 
+  const allLabels = [...new Set(tasks.flatMap((t) => parseLabels(t.labels)))].sort((a, b) => a.localeCompare(b));
   const vis = tasks.filter(
     (t) =>
-      (!q || t.title.toLowerCase().includes(q.toLowerCase())) &&
+      (!q || t.title.toLowerCase().includes(q.toLowerCase()) || parseLabels(t.labels).some((l) => l.toLowerCase().includes(q.toLowerCase()))) &&
+      (!lf || parseLabels(t.labels).includes(lf)) &&
+      (who === null || (t.assignee || '') === who) &&
       (!mine || t.assignee === me) &&
       (!pf || t.priority === pf) &&
       matchQf(t),
@@ -290,8 +315,8 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
     : sort === 'title' ? a.title.localeCompare(b.title)
     : 0;
 
-  const filtering = !!(q || mine || pf || qf !== 'all' || sort);
-  const reset = () => { setQ(''); setMine(false); setPf(''); setQf('all'); setSort(''); };
+  const filtering = !!(q || mine || pf || lf || who !== null || qf !== 'all' || sort);
+  const reset = () => { setQ(''); setMine(false); setPf(''); setLf(''); setWho(null); setQf('all'); setSort(''); };
 
   const tabs = [
     ...COLS.map(([k, l]) => ({ k: k as string, l, n: vis.filter((t) => t.status === k).length })),
@@ -336,6 +361,10 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
               <button onClick={copy} className="flex items-center gap-2 rounded-xl bg-card/70 px-3 py-2 text-sm ring-1 ring-ink/10 backdrop-blur transition hover:bg-card active:scale-95">
                 {copied ? <FiCheck key="ok" className="a-pop text-moss" /> : <FiCopy className="text-ink/50" />}
                 <span className="text-ink/60">ID tim</span> <b>{copied ? 'Tersalin' : ws.code}</b>
+              </button>
+              <button onClick={copyInvite} title="Salin tautan undangan sekali klik" className="flex items-center gap-2 rounded-xl bg-card/70 px-3 py-2 text-sm ring-1 ring-ink/10 backdrop-blur transition hover:bg-card active:scale-95">
+                {linkCopied ? <FiCheck key="ok" className="a-pop text-moss" /> : <FiShare2 className="text-ink/50" />}
+                <span className="text-ink/60">{linkCopied ? 'Tautan tersalin' : 'Undang'}</span>
               </button>
               {isAdmin ? (
                 /* Pemilik / admin: pengalih Privat <-> Publik */
@@ -428,7 +457,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
             ref={titleRef}
             aria-invalid={tried && !title.trim() ? true : undefined}
             className={`w-full min-w-0 rounded-xl bg-transparent px-3 py-2.5 text-base outline-none transition-shadow placeholder:text-ink/40 sm:pr-10 sm:text-[15px] ${tried && !title.trim() ? 'ring-1 ring-rose-500/60' : ''}`}
-            placeholder="Tambah tugas baru..."
+            placeholder="Tambah tugas baru... (#label)"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
@@ -468,7 +497,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex w-full rounded-xl bg-ink/5 p-1 sm:w-auto">
-            {VIEWS.filter(([k]) => k !== 'chat' || team).map(([k, l, Ic]) => (
+            {VIEWS.filter(([k]) => !teamOnly(k) || team).map(([k, l, Ic]) => (
               <button
                 key={k}
                 onClick={() => setView(k)}
@@ -509,8 +538,18 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
               Tugas saya
             </button>
           )}
+          <button onClick={() => setAiOpen(true)} title="Asisten AI (Gemini): pecah tujuan jadi tugas" className="flex items-center gap-1.5 rounded-xl bg-moss/10 px-3.5 py-2.5 text-sm font-medium text-moss ring-1 ring-moss/25 transition hover:bg-moss/20 active:scale-95"><FiZap size={15} /><span className="hidden sm:inline">Asisten AI</span></button>
+          <DataTools wid={ws.id} wsName={ws.name} tasks={tasks} nameOf={nameOf} onImported={load} />
         </div>
 
+        {view === 'board' && allLabels.length > 0 && (
+          <div className="a-fade flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter label">
+            <FiTag size={13} className="text-ink/40" aria-hidden />
+            {allLabels.map((l) => (
+              <button key={l} onClick={() => setLf(lf === l ? '' : l)} aria-pressed={lf === l} className={`rounded-full px-2.5 py-1 text-xs font-medium transition active:scale-95 ${lf === l ? 'bg-moss text-white shadow-sm' : labelTone(l) + ' hover:brightness-95'}`}>{l}</button>
+            ))}
+          </div>
+        )}
         {view === 'board' && (
           <div className="a-fade flex flex-wrap items-center gap-2">
             <span className="text-xs text-ink/50">Prioritas</span>
@@ -528,6 +567,9 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
             </div>
             <span className="ml-1 text-xs text-ink/50">Urutkan</span>
             <Select compact label="Urutkan" value={sort} onChange={setSort} options={SORTS} />
+            {who !== null && (
+              <button onClick={() => setWho(null)} className="a-pop flex items-center gap-1 rounded-full bg-moss/10 px-3 py-1.5 text-xs font-medium text-moss ring-1 ring-moss/30 transition hover:bg-moss/20 active:scale-95">{who ? nameOf(who) : 'Belum ditugaskan'}<FiX size={12} /></button>
+            )}
             <div className="ml-auto flex items-center gap-3">
               <span key={vis.length} className="a-pop text-xs text-ink/50">{vis.length} dari {tasks.length} tugas</span>
               {filtering && (
@@ -544,6 +586,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
       <div key={view} className="a-rise">
         {view === 'timeline' && <Timeline tasks={vis} />}
         {view === 'calendar' && <Calendar tasks={vis} />}
+        {view === 'workload' && team && <Workload tasks={tasks} ms={ms} events={evs} today={today} me={me} onPick={(id) => { setWho(id); setView('board'); }} />}
         {view === 'chat' && team && <Chat wid={ws.id} me={me} isAdmin={isAdmin} ms={ms} />}
         {view === 'report' && <Report events={evs} tasks={tasks} nameOf={nameOf} />}
         {view === 'board' && (
@@ -645,7 +688,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
                             <TaskCard
                               t={t} team={team} ms={ms} today={today} me={me} nameOf={nameOf}
                               evs={evs.filter((e) => e.taskId === t.id && e.type !== 'time')}
-                              tpls={tpls} patch={patch} del={del} timer={timer}
+                              tpls={tpls} patch={patch} del={del} timer={timer} allLabels={allLabels} onFocus={setFocusId}
                               comment={(id, text) => send('POST', { taskId: id, text })}
                               saveTpl={(name, items) => send('POST', { kind: 'template', text: name, data: JSON.stringify(items) })}
                               delEv={(id) => send('DELETE', { id })}
@@ -672,6 +715,11 @@ export default function Board({ ws, init, me, isAdmin, view: v0 }: Props) {
         )}
       </div>
     </div>
+
+    {focusId && tasks.find((x) => x.id === focusId) && (
+      <FocusMode task={tasks.find((x) => x.id === focusId)!} onClose={() => setFocusId(null)} timer={timer} onDone={(id) => patch(id, { status: 'done' })} />
+    )}
+    {aiOpen && <AiPlanner wid={ws.id} me={me} today={today} onClose={() => setAiOpen(false)} onAdded={load} />}
 
     {ren && (
       <div

@@ -3,7 +3,7 @@ export type Workspace = { id: string; code: string; name: string; type: 'persona
 export type Role = 'admin' | 'member';
 export type Member = { workspaceId: string; userId: string; role: Role | string };
 export type JoinRequest = { id: string; workspaceId: string; userId: string; createdAt: string }; // permintaan bergabung ke grup privat (menunggu persetujuan admin)
-export type Message = { id: string; workspaceId: string; userId: string; text: string; createdAt: string }; // pesan chat grup
+export type Message = { id: string; workspaceId: string; userId: string; text: string; createdAt: string; reacts?: string; replyTo?: string }; // reacts: JSON {emoji: [userId]}; replyTo: id pesan yang dibalas // pesan chat grup
 // Pertemanan lewat ID pengguna. userA = pengirim permintaan, userB = penerima. status: pending | accepted.
 // seenA/seenB: ISO waktu terakhir tiap pihak membuka percakapan (dipakai untuk hitung pesan belum dibaca).
 export type Contact = { id: string; userA: string; userB: string; status: 'pending' | 'accepted' | string; createdAt: string; seenA: string; seenB: string };
@@ -13,7 +13,7 @@ export type DM = { id: string; contactId: string; from: string; to: string; text
 // Catatan pembaruan (changelog) dari developer. items: satu perubahan per baris, format "tipe|teks" (tipe: baru | perbaikan | ubah).
 export type Update = { id: string; version: string; title: string; items: string; createdAt: string };
 export type Alert = { id: string; kind: 'birthday' | 'sleep' | 'info' | string; title: string; message: string; target: string; daily: string; createdAt: string; expiresAt: string };
-export type Task = { id: string; workspaceId: string; title: string; status: string; priority: string; due: string; assignee: string; start: string; checklist: string; timeSec: string; timerStart: string; repeat: string; reminded: string; createdBy: string; createdAt: string };
+export type Task = { id: string; workspaceId: string; title: string; status: string; priority: string; due: string; assignee: string; start: string; checklist: string; timeSec: string; timerStart: string; repeat: string; reminded: string; createdBy: string; createdAt: string; labels?: string; links?: string; remind?: string }; // labels: dipisah koma; links: JSON [{t,u}]; remind: hari sebelum tenggat ('' = bawaan)
 export type Ev = { id: string; workspaceId: string; taskId: string; userId: string; type: string; text: string; data: string; createdAt: string }; // type: comment | activity | time | template
 export interface Store {
   addEvent(e: Ev): Promise<void>; listEvents(wid: string): Promise<Ev[]>; deleteEvent(id: string): Promise<void>; dueTasks(upTo: string): Promise<Task[]>;
@@ -23,7 +23,7 @@ export interface Store {
   updateWorkspace(id: string, p: Partial<Workspace>): Promise<void>; deleteWorkspace(id: string): Promise<void>;
   memberRole(wid: string, uid: string): Promise<string | null>; listMembers(wid: string): Promise<Member[]>;
   setRole(wid: string, uid: string, role: string): Promise<void>; removeMember(wid: string, uid: string): Promise<void>;
-  addMessage(m: Message): Promise<void>; listMessages(wid: string, limit?: number): Promise<Message[]>; messageById(id: string): Promise<Message | null>; deleteMessage(id: string): Promise<void>;
+  addMessage(m: Message): Promise<void>; listMessages(wid: string, limit?: number): Promise<Message[]>; messageById(id: string): Promise<Message | null>; deleteMessage(id: string): Promise<void>; updateMessage(id: string, p: Partial<Message>): Promise<void>;
   createRequest(r: JoinRequest): Promise<void>; listRequests(wid: string): Promise<JoinRequest[]>; requestsByUser(uid: string): Promise<JoinRequest[]>; requestById(id: string): Promise<JoinRequest | null>; deleteRequest(id: string): Promise<void>;
   addMember(m: Member): Promise<void>; isMember(wid: string, uid: string): Promise<boolean>;
   // ---- dashboard developer ----

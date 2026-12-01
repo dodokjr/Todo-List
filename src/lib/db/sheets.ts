@@ -5,9 +5,9 @@ const cols: Record<string, string[]> = {
   users: ['id', 'name', 'email', 'passwordHash', 'resetToken', 'resetExp', 'lastSeen'], // lastSeen: tambah header baru di kolom G tab users
   workspaces: ['id', 'code', 'name', 'type', 'ownerId', 'visibility', 'description'], // visibility & description: tambah 2 kolom baru di tab workspaces
   members: ['workspaceId', 'userId', 'role'],
-  tasks: ['id', 'workspaceId', 'title', 'status', 'priority', 'due', 'createdBy', 'createdAt', 'assignee', 'start', 'checklist', 'timeSec', 'timerStart', 'repeat', 'reminded'],
+  tasks: ['id', 'workspaceId', 'title', 'status', 'priority', 'due', 'createdBy', 'createdAt', 'assignee', 'start', 'checklist', 'timeSec', 'timerStart', 'repeat', 'reminded', 'labels', 'links', 'remind'], // labels, links, remind: tambah 3 header baru di kolom P, Q, R tab tasks
   events: ['id', 'workspaceId', 'taskId', 'userId', 'type', 'text', 'data', 'createdAt'],
-  messages: ['id', 'workspaceId', 'userId', 'text', 'createdAt'], // tab baru: chat grup
+  messages: ['id', 'workspaceId', 'userId', 'text', 'createdAt', 'reacts', 'replyTo'], // reacts, replyTo: tambah 2 header baru di kolom F, G tab messages; // tab baru: chat grup
   requests: ['id', 'workspaceId', 'userId', 'createdAt'], // tab baru: permintaan gabung grup privat
   contacts: ['id', 'userA', 'userB', 'status', 'createdAt', 'seenA', 'seenB'], // tab baru: teman (tambah lewat ID pengguna)
   dms: ['id', 'contactId', 'from', 'to', 'text', 'createdAt'], // tab baru: chat pribadi
@@ -59,6 +59,7 @@ export const sheetsStore: Store = {
   listMessages: async (w, limit = 100) => (await all<Message>('messages')).filter((m) => m.workspaceId === w).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-limit),
   messageById: (id) => find<Message>('messages', (m) => m.id === id),
   deleteMessage: (id) => del('messages', byId(id)),
+  updateMessage: (id, p) => upd('messages', byId(id), p),
   createRequest: (r) => add('requests', r),
   listRequests: async (w) => (await all<JoinRequest>('requests')).filter((r) => r.workspaceId === w),
   requestsByUser: async (u) => (await all<JoinRequest>('requests')).filter((r) => r.userId === u),

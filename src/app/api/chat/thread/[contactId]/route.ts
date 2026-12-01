@@ -3,7 +3,7 @@ import { nanoid } from 'nanoid';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { limited } from '@/lib/limit';
-import { myContact, peerOf, dmView, ping } from '@/lib/chat';
+import { myContact, peerOf, dmView, ping, GONE, isGone } from '@/lib/chat';
 export const dynamic = 'force-dynamic';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 type P = { params: { contactId: string } };
@@ -37,12 +37,13 @@ export async function PATCH(_: Request, { params }: P) {
   ping(peerOf(c, me), 'read', { contactId: c.id, at }); // pengirim langsung melihat centang biru
   return NextResponse.json({ ok: 1 });
 }
-// Hapus pesan milik sendiri {id}
+// Hapus pesan milik sendiri {id}: isinya diganti penanda (lihat GONE) dan kedua pihak diberi tahu real-time
 export async function DELETE(req: Request, { params }: P) {
   const me = await getUid(); const c = await myContact(params.contactId, me); if (!c || !me) return err('Dilarang', 403);
   const { id } = await req.json().catch(() => ({})); const m = await db.dmById(String(id));
   if (!m || m.contactId !== c.id) return err('Pesan tidak ditemukan', 404);
   if (m.from !== me) return err('Hanya bisa menghapus pesanmu sendiri', 403);
-  await db.deleteDM(m.id); const d = { contactId: c.id, id: m.id }; ping(m.to, 'dmx', d); ping(me, 'dmx', d);
+  if (!isGone(m)) { await db.deleteDM(m.id); await db.addDM({ ...m, text: GONE }); }
+  const d = { contactId: c.id, id: m.id }; ping(m.to, 'dmx', d); ping(me, 'dmx', d);
   return NextResponse.json({ ok: 1 });
 }

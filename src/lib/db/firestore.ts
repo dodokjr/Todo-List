@@ -59,6 +59,7 @@ export const firestoreStore: Store = {
   listMessages: (w, limit = 100) => recent<Message>('messages', 'workspaceId', w, limit),
   messageById: (id) => get<Message>('messages', id),
   deleteMessage: async (id) => { await col('messages').doc(id).delete(); },
+  updateMessage: async (id, p) => { await col('messages').doc(id).update(p as any); },
   createRequest: async (r) => { await col('requests').doc(r.id).set(r); },
   listRequests: async (w) => (await list<JoinRequest>(col('requests').where('workspaceId', '==', w))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   requestsByUser: async (u) => (await list<JoinRequest>(col('requests').where('userId', '==', u))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),

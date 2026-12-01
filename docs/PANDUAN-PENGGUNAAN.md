@@ -1,6 +1,6 @@
 # Panduan Penggunaan TodoFlow (Tutorial Terstruktur)
 
-Terakhir diperbarui: 27 November 2026
+Terakhir diperbarui: 1 Desember 2026
 
 ## 1. Gambaran umum
 
@@ -335,7 +335,90 @@ Buka lewat **Akun saya** lalu **Pengaturan profil**.
 
 Tugas yang jatuh tempo hari ini, besok, atau sudah lewat dapat memicu satu email pengingat per tenggat. Email dikirim ke penanggung jawab tugas, atau ke pembuatnya jika tidak ada penanggung jawab. Fitur ini berjalan hanya jika pengelola server sudah mengaktifkannya; jika kamu tidak menerima email, tanyakan ke pengelola.
 
-## 10. Pemecahan masalah
+## 10. Fitur lanjutan
+
+Bagian ini membahas fitur yang melengkapi Papan, Chat, dan Laporan: label, tautan, subtugas, mention, pengingat, Mode Fokus, Hari Ini, streak, Beban kerja, template, tautan undangan, impor/ekspor, dan Asisten AI.
+
+### Label warna
+
+- Di kartu tugas, ketik di kolom **Tambah label** lalu tekan **Enter** atau koma. Satu tugas boleh punya sampai 6 label.
+- Cara cepat saat menambah tugas: tulis `#label` di judul, misalnya `Desain logo #branding #urgent`. Judul disimpan tanpa tagar dan labelnya terpasang otomatis.
+- Di Papan, deretan label muncul di atas filter prioritas. Klik satu label untuk menyaring, klik lagi untuk membatalkan. Kotak pencarian juga mencocokkan label.
+
+### Tautan dan lampiran
+
+Klik **Tambah tautan / lampiran** di kartu, tempel alamat (Google Drive, Figma, dokumen, dan sebagainya), beri nama bila perlu, lalu klik **Tambah**. Satu tugas menampung sampai 10 tautan. Hanya alamat `http` dan `https` yang diterima. Unggah berkas langsung belum tersedia; simpan berkasmu di layanan penyimpanan lalu tempel tautannya.
+
+### Subtugas dengan penanggung jawab dan tenggat
+
+Klik ikon **titik tiga** di sebelah item checklist untuk mengisi **penanggung jawab** (di folder tim) dan **tenggat** subtugas. Subtugas yang melewati tenggat dan belum dicentang ditandai merah. Penanggung jawab subtugas mendapat notifikasi.
+
+### Mention (@nama)
+
+Di Chat grup dan komentar tugas, ketik `@` lalu pilih anggota (panah atas/bawah, **Enter** atau **Tab**, atau klik). Yang disebut menerima notifikasi khusus "Kamu disebut", dan namanya disorot di pesan. Mention hanya berlaku di folder tim.
+
+### Reaksi dan balasan di Chat
+
+- Arahkan kursor ke pesan, lalu klik ikon **senyum** untuk memberi reaksi emoji. Klik emoji yang sama sekali lagi untuk membatalkan.
+- Klik ikon **panah balik** untuk membalas. Kutipan pesan yang dibalas muncul di atas balasanmu; **Esc** membatalkan balasan.
+- Tombol **Ringkas AI** di atas Chat merangkum 80 pesan terakhir menjadi ringkasan, keputusan, dan tindak lanjut.
+
+### Pengingat kustom
+
+Di kartu tugas, bagian tanggal punya pilihan **Pengingat**: bawaan (hari H dan besok), pada hari tenggat, atau 1, 2, 3, 7 hari sebelumnya. Pengingat muncul sebagai notifikasi di aplikasi dan, bila pengelola server mengaktifkan email, sebagai email. Mengubah tenggat atau pengingat menjadwalkan pengingat baru.
+
+### Mode Fokus (Pomodoro)
+
+1. Klik ikon **target** di baris timer pada kartu tugas.
+2. Pilih durasi **25 / 5**, **50 / 10**, atau **15 / 3** (menit fokus / istirahat), lalu tekan tombol putar atau **Spasi**.
+3. Selama sesi fokus, timer tugas ikut berjalan di server, jadi waktunya otomatis masuk ke **Laporan**. Waktu istirahat tidak dihitung.
+4. Tombol centang menandai tugas selesai; **Esc** keluar dan menghentikan timer.
+
+### Hari Ini, streak, dan lencana
+
+- Halaman **Hari Ini** (kartu di Beranda, menu **Aplikasi**, atau palet perintah) mengumpulkan semua tugasmu dari semua folder: Terlambat, Hari ini, Besok, Minggu ini, dan Nanti. Centang untuk menyelesaikan, **Mulai** untuk memindahkan ke Sedang berjalan.
+- **Streak** menghitung hari berturut-turut kamu menyelesaikan minimal satu tugas (hari dihitung dalam WIB). Streak tetap hidup sampai akhir hari berikutnya. Lencana terbuka saat kamu mencapai target seperti 10 tugas, 7 hari beruntun, atau 10 tugas dalam seminggu.
+- Memindahkan kartu ke **Selesai** memunculkan konfeti (tidak muncul bila perangkatmu diatur mengurangi animasi).
+
+### Beban kerja tim
+
+Di folder tim, tampilan **Beban** menunjukkan per anggota: tugas aktif, terlambat, jatuh tempo 7 hari ke depan, prioritas tinggi, selesai, dan waktu tercatat 7 hari terakhir. Anggota dengan tugas jauh di atas rata-rata ditandai **Padat**. Klik kartu anggota untuk menyaring Papan ke tugasnya.
+
+### Template folder
+
+Saat **Buat folder baru**, pilih template: **Sprint software**, **Konten sosmed**, **Proyek skripsi**, atau **Acara / event**. Folder langsung berisi tugas contoh lengkap dengan label, checklist, dan tenggat yang dihitung dari hari ini; penanggung jawabnya kamu. Ubah atau hapus sesukamu.
+
+### Tautan undangan
+
+Di folder tim, klik **Undang** untuk menyalin tautan seperti `https://situsmu/join/ABCD1234`. Siapa pun yang membukanya diarahkan masuk atau daftar dulu, lalu otomatis bergabung (grup publik) atau mengirim permintaan ke admin (grup privat). Bila ID tim dibuat ulang, tautan lama tidak berlaku.
+
+### Impor dan ekspor
+
+Klik ikon **titik tiga vertikal** di sebelah tombol Asisten AI:
+
+| Menu | Fungsi |
+| --- | --- |
+| Impor tugas dari CSV | Menambah hingga 200 tugas. Kolom: judul (wajib), prioritas, status, mulai, tenggat, penanggung_jawab, label. Tanggal boleh YYYY-MM-DD atau DD/MM/YYYY. |
+| Ekspor tugas ke CSV | Mengunduh semua tugas folder ini. |
+| Ekspor ke kalender (.ics) | Mengunduh berkas yang bisa diimpor ke Google Calendar, Apple Calendar, atau Outlook. |
+
+### Pencarian cepat untuk tugas
+
+Di palet perintah (**Ctrl/⌘ + K**), ketik minimal 2 huruf untuk mencari judul atau label tugas di semua folder. Memilih hasil membuka folder dan menyaring Papan ke tugas itu.
+
+### Asisten AI (Gemini)
+
+Fitur AI memakai Google Gemini dan aktif bila pengelola server sudah mengisi `GEMINI_API_KEY`. Empat cara memakainya:
+
+1. **Asisten AI** di Papan: tulis tujuan (misalnya "Siapkan seminar proposal skripsi"), klik **Buat rencana**, centang tugas yang kamu mau, lalu **Tambahkan**. AI menyusun tugas, prioritas, label, checklist, dan tenggat; penanggung jawabnya kamu.
+2. **Ringkas AI** di Chat grup: merangkum diskusi terakhir.
+3. **Saran fokus** di halaman Hari Ini: memilih maksimal 3 tugas terbaik untuk hari ini beserta alasannya.
+
+4. **Chat AI**: buka lewat kartu **Chat AI** di Beranda, menu **Aplikasi**, atau palet perintah. Ngobrol bebas dengan Gemini yang mengetahui tugas aktif dan folder milikmu, misalnya "Apa prioritasku hari ini?", "Tugas apa yang terlambat?", atau "Buatkan rencana belajar 1 minggu". Bila AI menyarankan tugas, klik **Tambah** pada kartu sarannya (atau **Tambahkan semua**) untuk memasukkannya ke folder yang tertera, dengan penanggung jawab kamu. Riwayat percakapan hanya tersimpan di perangkat ini; tombol tempat sampah di pojok menghapusnya.
+
+Hasil AI hanyalah saran: periksa sebelum dipakai. Isi tugas atau chat yang dianalisis dikirim ke Google. Pemakaian dibatasi 20 permintaan per 10 menit per pengguna.
+
+## 11. Pemecahan masalah
 
 Masalah paling sering muncul dari isian yang belum lengkap, tugas tanpa tanggal, atau koneksi internet. Cari pesan yang kamu lihat di kolom pertama.
 
@@ -356,3 +439,8 @@ Masalah paling sering muncul dari isian yang belum lengkap, tugas tanpa tanggal,
 | "Jadikan anggota lain sebagai admin dulu" | Kamu admin terakhir di tim itu. | Jadikan satu anggota admin, lalu ulangi. |
 | Tiba-tiba kembali ke halaman Masuk | Sesi 7 hari berakhir. | Masuk lagi dengan email dan password. |
 | Kartu sulit dipindah di layar sentuh | Seret-lepas kurang nyaman di ponsel. | Buka kartu dan ubah pilihan **Status**. |
+| Tombol Asisten AI mengembalikan "Fitur AI belum aktif" | Pengelola server belum mengisi GEMINI_API_KEY. | Minta pengelola mengisinya (lihat docs/FITUR-BARU.md). |
+| "Terlalu sering memakai AI" | Lebih dari 20 permintaan AI dalam 10 menit. | Tunggu beberapa menit. |
+| Tautan undangan menampilkan "Undangan tidak berlaku" | ID tim salah ketik atau sudah dibuat ulang oleh admin. | Minta tautan baru lewat tombol Undang di folder. |
+| CSV "tidak terbaca" saat impor | Baris pertama tidak memuat kolom "judul". | Tambahkan header dengan kolom judul, lalu impor lagi. |
+| Nama tidak muncul saat mengetik @ | Folder pribadi tidak punya mention, atau orang itu bukan anggota. | Pakai folder tim dan pastikan orangnya sudah bergabung. |

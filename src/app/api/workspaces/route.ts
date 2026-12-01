@@ -3,6 +3,8 @@ import { nanoid } from 'nanoid';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { mkWs } from '@/lib/ws';
+import { tplById } from '@/lib/templates';
+import { addDays, wibDay } from '@/lib/taskx';
 import { emit } from '@/lib/bus';
 import { pingAdmins } from '@/lib/chat';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
@@ -28,5 +30,15 @@ export async function POST(req: Request) {
   }
   if (!b.name?.trim()) return err('Nama grup wajib diisi');
   const vis = b.visibility === 'public' ? 'public' : 'private';
-  return NextResponse.json(await mkWs(u, b.name.trim().slice(0, 60), 'team', vis, String(b.description || '').trim().slice(0, 140)));
+  const w = await mkWs(u, b.name.trim().slice(0, 60), 'team', vis, String(b.description || '').trim().slice(0, 140));
+  // Template folder: buat tugas contoh (penanggung jawab = pembuat), tenggat dihitung dari hari ini
+  const tpl = tplById(b.template);
+  if (tpl) {
+    const today = wibDay(); const now = Date.now();
+    for (const [i, x] of tpl.tasks.entries()) {
+      const items = (x.check || []).map((t) => ({ i: nanoid(6), t, d: false }));
+      await db.createTask({ id: nanoid(), workspaceId: w.id, title: x.title, status: 'todo', priority: x.priority, due: addDays(today, x.day), assignee: u, start: '', checklist: items.length ? JSON.stringify(items) : '', timeSec: '0', timerStart: '', repeat: '', reminded: '', labels: x.labels || '', links: '', remind: '', createdBy: u, createdAt: new Date(now + i).toISOString() });
+    }
+  }
+  return NextResponse.json(w);
 }

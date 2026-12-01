@@ -59,3 +59,32 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {
   .a-tick, .a-float, .a-sheen { animation: none !important; }
 }
+/* ===== Chat: animasi & dekorasi ===== */
+@keyframes c-msg-r-k  { from { opacity: 0; transform: translateX(18px) scale(.9); } }
+@keyframes c-msg-l-k  { from { opacity: 0; transform: translateX(-18px) scale(.9); } }
+@keyframes c-wave-k   { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes c-ping-k   { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(2.6); opacity: 0; } }
+@keyframes c-fly-k    { 0% { transform: translate(0, 0); opacity: 1; } 45% { transform: translate(14px, -14px) scale(.6); opacity: 0; } 46% { transform: translate(-14px, 14px) scale(.6); opacity: 0; } 100% { transform: translate(0, 0) scale(1); opacity: 1; } }
+@keyframes c-open-k   { from { transform: translateX(100%); opacity: .6; } }
+@keyframes c-shimmer-k { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes c-ring-k   { 0% { transform: scale(.85); opacity: .5; } 100% { transform: scale(1.9); opacity: 0; } }
+.c-msg-r { animation: c-msg-r-k .34s cubic-bezier(.2, .8, .2, 1) backwards; transform-origin: bottom right; }
+.c-msg-l { animation: c-msg-l-k .34s cubic-bezier(.2, .8, .2, 1) backwards; transform-origin: bottom left; }
+.c-wave  { animation: c-wave-k 1s ease-in-out infinite; }
+.c-ping  { animation: c-ping-k 1.8s ease-out infinite; }
+.c-fly   { animation: c-fly-k .5s cubic-bezier(.5, 0, .3, 1); }
+.c-ring  { animation: c-ring-k 2.6s ease-out infinite; }
+.c-wall  { background-image: radial-gradient(rgb(var(--ink) / .07) 1px, transparent 1px); background-size: 18px 18px; }
+.c-shimmer { background: linear-gradient(90deg, rgb(var(--ink) / .06) 25%, rgb(var(--ink) / .13) 50%, rgb(var(--ink) / .06) 75%); background-size: 200% 100%; animation: c-shimmer-k 1.4s linear infinite; }
+@media (max-width: 767px) { .c-open { animation: c-open-k .32s cubic-bezier(.2, .8, .2, 1) backwards; } }
+@media (prefers-reduced-motion: reduce) {
+  .c-msg-r, .c-msg-l, .c-wave, .c-ping, .c-fly, .c-ring, .c-shimmer, .c-open { animation: none !important; }
+}
+
+/* Pesan yang baru dihapus: menyusut sebentar lalu mengendap */
+@keyframes c-gone-k { 0% { transform: scale(1.08); opacity: .4; filter: blur(2px); } 60% { transform: scale(.96); } 100% { transform: scale(1); opacity: 1; filter: none; } }
+.c-gone { animation: c-gone-k .45s cubic-bezier(.2, .8, .2, 1); }
+@keyframes c-dialog-k { from { opacity: 0; transform: translateY(16px) scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .c-gone { animation: none !important; } }
+.c-dialog { animation: c-dialog-k .28s cubic-bezier(.2, .8, .2, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .c-dialog { animation: none !important; } }
