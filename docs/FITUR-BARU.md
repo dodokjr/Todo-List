@@ -55,3 +55,19 @@ Keduanya memakai header `Authorization: Bearer <CRON_SECRET>`. Email butuh `SMTP
 - Tautan di tugas hanya menerima `http(s)`, dibuka dengan `rel="noopener noreferrer nofollow"`.
 - Parameter `next` di halaman masuk/daftar hanya menerima jalur internal yang diawali `/`.
 - Streak dan ringkasan mingguan membaca log per folder; untuk ribuan pengguna sebaiknya diganti dengan agregat tersimpan.
+
+## 5. TodoFlow 2.0 — Productivity Studio
+
+Halaman baru `/dashboard/productivity` menambahkan pusat produktivitas dengan tema dark premium:
+- Smart Dashboard: ringkasan tugas, selesai, tertunda, terlambat, dan agenda mendatang dari ruang kerja yang dapat diakses pengguna.
+- AI Task Planner: memakai endpoint AI yang sudah ada (`POST /api/ai`, action `plan`). Memerlukan `GEMINI_API_KEY` dan ruang kerja yang dapat diakses.
+- Goals & Habit Tracker: target dan checklist kebiasaan disimpan lokal pada perangkat/browser melalui localStorage.
+- Team Workload: ringkasan tugas aktif per penanggung jawab dari data tugas yang tersedia; halaman Beban Kerja lama tetap dipertahankan.
+- Task Dependency: relasi prasyarat disimpan lokal pada perangkat/browser; belum memblokir perubahan status tugas di server.
+- Notification Center: meminta izin notifikasi browser untuk perangkat saat ini. Push notification ketika aplikasi tertutup memerlukan konfigurasi Web Push/VAPID dan pengiriman dari server.
+- Google Calendar: ekspor `.ics` yang dapat diimpor ke Google Calendar. Sinkronisasi dua arah otomatis memerlukan OAuth client dan callback Google Calendar API yang belum dikonfigurasi.
+- Offline: target, habit, dan relasi lokal dapat dibuka tanpa koneksi; mutasi tugas dan data workspace server tetap memerlukan internet. Service worker yang ada tetap dipakai.
+
+### Catatan integrasi lanjutan
+
+Untuk sinkronisasi Google Calendar dua arah, siapkan OAuth consent screen, OAuth Client ID/Secret, redirect URI, serta penyimpanan refresh token terenkripsi per pengguna. Untuk push notification, siapkan VAPID keys, endpoint subscription, dan worker pengiriman push. Jangan menaruh secret di variabel `NEXT_PUBLIC_*`.

@@ -73,6 +73,8 @@ export async function askDesktop(): Promise<NotificationPermission | 'unsupporte
 // (public/sw.js) bila ada, dan baru jatuh ke konstruktor biasa di desktop tanpa service worker. Klik membuka halaman tujuan.
 export function registerSW() {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  // Saat development jangan daftarkan SW: SW yang menyimpan cache membuat chunk Next.js basi
+  if (process.env.NODE_ENV !== 'production') return;
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 export function notifyDesktop(title: string, body: string, tag?: string, href?: string) {

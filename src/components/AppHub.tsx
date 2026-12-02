@@ -4,10 +4,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from '@/lib/toast';
+import { toggleTheme } from '@/lib/theme';
 import type { PendingIn, PendingOut } from '@/lib/requests';
 import {
   FiColumns, FiBarChart2, FiCalendar, FiPieChart, FiCompass, FiFolderPlus, FiSearch, FiSettings, FiMoon,
-  FiSun, FiZap, FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser, FiMessageSquare, FiBookOpen,
+  FiSun, FiZap, FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser, FiMessageSquare, FiBookOpen, FiTrendingUp,
 } from 'react-icons/fi';
 import { Dot, Status, useTick } from './Presence';
 import { everyVisible } from '@/lib/visible';
@@ -81,10 +82,6 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
   }
 
   const openPalette = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
-  const toggleTheme = () => {
-    const dark = document.documentElement.classList.toggle('dark');
-    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch {}
-  };
 
   return (
     <div className="space-y-8">
@@ -92,6 +89,16 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
         <h1 className="font-display text-3xl font-semibold tracking-tight">Aplikasi</h1>
         <p className="text-sm text-ink/60">Semua fitur TodoFlow di satu tempat, {name.trim().split(/\s+/)[0] || 'kamu'}.</p>
       </header>
+
+      <section className="rounded-2xl border border-violet-400/20 bg-gradient-to-br from-violet-500/10 via-card to-sky-500/5 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-500"><FiTrendingUp size={21}/></span>
+            <div><p className="text-xs font-bold uppercase tracking-[.18em] text-violet-500">TodoFlow 2.0</p><h2 className="mt-1 text-lg font-semibold">Productivity Studio</h2><p className="mt-1 max-w-xl text-sm text-ink/60">AI Task Planner, Smart Dashboard, Goals, Habit Tracker, beban kerja, dan kalender.</p></div>
+          </div>
+          <Link href="/dashboard/productivity" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-400">Buka Studio <FiTrendingUp/></Link>
+        </div>
+      </section>
 
       {/* Persetujuan anggota baru (admin grup privat) */}
       {incoming.length > 0 && (

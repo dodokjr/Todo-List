@@ -3,8 +3,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FiHome, FiSearch, FiLogOut, FiUser, FiUsers, FiSettings, FiMoon, FiSun, FiGrid, FiMessageCircle, FiBell, FiCheckSquare } from 'react-icons/fi';
+import { FiHome, FiSearch, FiLogOut, FiUser, FiUsers, FiSettings, FiMoon, FiSun, FiGrid, FiMessageCircle, FiBell, FiCheckSquare, FiTrendingUp } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
+import { toggleTheme } from '@/lib/theme';
 import CommandPalette, { type Cmd } from './CommandPalette';
 import { INBOX_EVENT } from './PresenceBeacon';
 import { useNotifs } from '@/lib/notifs';
@@ -18,13 +19,12 @@ export const APPS_HREF = '/dashboard/aplikasi';
 export const SETTINGS_HREF = '/dashboard/pengaturan';
 export const CHAT_HREF = '/dashboard/chat';
 export const NOTIF_HREF = '/dashboard/notifikasi';
-export const LOGOUT_URL = '/api/auth/logout'; // endpoint POST untuk keluar
 const wsHref = (id: string) => `/dashboard/${id}`;
 /* ======================================= */
 
 // Warna avatar (dipilih di halaman pengaturan, tersimpan di perangkat)
-export const AVATARS = ['bg-moss', 'bg-amber-500', 'bg-rose-500', 'bg-sky-500', 'bg-violet-500'];
-export const AVATAR_KEY = 'avatar-color';
+import { LOGOUT_URL, AVATARS, AVATAR_KEY } from '@/lib/ui';
+export { LOGOUT_URL, AVATARS, AVATAR_KEY };
 
 const SCOPE_GROUPS: Record<Scope, string[] | null> = {
   all: null,
@@ -47,12 +47,6 @@ const cap = (n: number) => (n > 99 ? '99+' : String(n));
 // Cocok persis atau sub-halaman
 const within = (path: string, base: string) => path === base || path.startsWith(base + '/');
 
-function toggleTheme() {
-  const dark = document.documentElement.classList.toggle('dark');
-  try {
-    localStorage.setItem('theme', dark ? 'dark' : 'light');
-  } catch {}
-}
 
 function isTextField(t: EventTarget | null) {
   const el = t as HTMLInputElement | null;
@@ -281,6 +275,7 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
   const items = useMemo<Cmd[]>(() => {
     const all: Cmd[] = [
       { id: 'nav-home', group: 'Navigasi', label: 'Beranda', sub: 'Ringkasan dashboard', icon: <FiHome />, keywords: 'home dashboard utama', run: () => router.push(HOME_HREF) },
+      { id: 'nav-studio', group: 'Navigasi', label: 'Productivity Studio', sub: 'AI Planner, target, habit, beban kerja, dan kalender', icon: <FiTrendingUp />, keywords: 'studio produktivitas goals habit ai planner target', run: () => router.push('/dashboard/productivity') },
       { id: 'nav-today', group: 'Navigasi', label: 'Hari Ini', sub: 'Tugas semua folder, streak, dan saran AI', icon: <FiSun />, keywords: 'hari ini today tugas saya streak agenda fokus ai', run: () => router.push('/dashboard/hari-ini') },
       { id: 'nav-ai', group: 'Navigasi', label: 'Chat AI', sub: 'Tanya Gemini soal tugasmu', icon: <FiMessageCircle />, keywords: 'ai gemini asisten chat tanya bot', run: () => router.push('/dashboard/chat/ai') },
       ...list.map<Cmd>((w) => ({

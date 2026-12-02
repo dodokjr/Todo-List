@@ -7,7 +7,8 @@ import { toast } from '@/lib/toast';
 import { useRouter } from 'next/navigation';
 import { FiCheck, FiAlertCircle, FiSun, FiMoon, FiMonitor, FiLogOut, FiUsers, FiUser, FiArrowUpRight, FiCommand } from 'react-icons/fi';
 import { updateProfile, type ProfileState } from '@/app/dashboard/pengaturan/actions';
-import { LOGOUT_URL, AVATARS, AVATAR_KEY } from './BottomBar';
+import { LOGOUT_URL, AVATARS, AVATAR_KEY } from '@/lib/ui';
+import { applyTheme, getMode } from '@/lib/theme';
 import NotifySettings from './NotifySettings';
 
 type Ws = { id: string; name: string; type: string };
@@ -81,15 +82,6 @@ const THEMES: [Mode, string, typeof FiSun][] = [
   ['system', 'Sistem', FiMonitor],
 ];
 
-function applyTheme(mode: Mode) {
-  const dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', dark);
-  try {
-    if (mode === 'system') localStorage.removeItem('theme');
-    else localStorage.setItem('theme', mode);
-  } catch {}
-}
-
 const kbd = 'rounded-md border border-ink/15 bg-moss/10 px-2 py-0.5 font-mono text-xs text-moss';
 
 /* Harus berada di dalam <form> agar useFormStatus bisa membaca status kirim */
@@ -130,8 +122,7 @@ export default function ProfileSettings({ name, email, workspaces }: { name: str
 
   useEffect(() => {
     try {
-      const t = localStorage.getItem('theme');
-      setMode(t === 'dark' || t === 'light' ? t : 'system');
+      setMode(getMode());
       const v = Number(localStorage.getItem(AVATAR_KEY));
       setAv(v >= 0 && v < AVATARS.length ? v : 0);
     } catch {}
