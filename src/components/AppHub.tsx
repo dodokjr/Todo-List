@@ -8,7 +8,7 @@ import { toggleTheme } from '@/lib/theme';
 import type { PendingIn, PendingOut } from '@/lib/requests';
 import {
   FiColumns, FiBarChart2, FiCalendar, FiPieChart, FiCompass, FiFolderPlus, FiSearch, FiSettings, FiMoon,
-  FiSun, FiZap, FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser, FiMessageSquare, FiBookOpen, FiTrendingUp,
+  FiSun, FiZap, FiCheck, FiX, FiInbox, FiClock, FiLock, FiUsers, FiUser, FiMessageSquare, FiBookOpen, FiTrendingUp, FiTarget, FiRepeat, FiGitMerge,
 } from 'react-icons/fi';
 import { Dot, Status, useTick } from './Presence';
 import { everyVisible } from '@/lib/visible';
@@ -159,7 +159,12 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
               <Tile i={1} href={go('timeline')} icon={<FiBarChart2 size={20} />} title="Timeline" desc="Jadwal tugas dari mulai sampai tenggat" />
               <Tile i={2} href={go('calendar')} icon={<FiCalendar size={20} />} title="Kalender" desc="Tenggat per tanggal dalam satu bulan" />
               <Tile i={3} href={go('report')} icon={<FiPieChart size={20} />} title="Laporan" desc="Ringkasan progres dan aktivitas tim" />
-              <Tile i={4} href={go('chat')} disabled={!isTeam} icon={<FiMessageSquare size={20} />} title="Chat grup" desc={isTeam ? 'Ngobrol real-time dengan anggota tim' : 'Khusus grup tim'} />
+              <Tile i={5} href={go('goals')} icon={<FiTarget size={20} />} title="Goals Tracker" desc="Target yang ingin dicapai" />
+              <Tile i={6} href={go('habits')} icon={<FiRepeat size={20} />} title="Habit Tracker" desc="Kebiasaan hari ini" />
+              <Tile i={7} href={go('workload')} icon={<FiUsers size={20} />} title="Team Workload" desc="Distribusi pekerjaan" />
+              <Tile i={8} href={go('deps')} icon={<FiGitMerge size={20} />} title="Task Dependency" desc="Urutan pekerjaan" />
+              <Tile i={9} href={go('agenda')} icon={<FiZap size={20} />} title="Smart Scheduling" desc="Agenda terdekat" />
+              <Tile i={10} href={go('chat')} disabled={!isTeam} icon={<FiMessageSquare size={20} />} title="Chat grup" desc={isTeam ? 'Ngobrol real-time dengan anggota tim' : 'Khusus grup tim'} />
             </div>
           </>
         )}

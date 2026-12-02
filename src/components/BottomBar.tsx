@@ -88,7 +88,7 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
       ctrl = new AbortController();
       fetch('/api/chat/summary', { cache: 'no-store', signal: ctrl.signal })
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (!off && d) setChat((d.unread || 0) + (d.requests || 0)); })
+        .then((d) => { if (!off && d) { setChat((d.unread || 0) + (d.requests || 0)); window.dispatchEvent(new CustomEvent('tf-dm-unread', { detail: d.unread || 0 })); } })
         .catch(() => {});
     };
     const soon = () => { clearTimeout(timer); timer = setTimeout(pull, 300); };

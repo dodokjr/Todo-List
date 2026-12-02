@@ -1,18 +1,42 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { FiArrowLeft, FiCheck, FiChevronDown, FiCopy, FiMessageCircle, FiSearch, FiSend, FiSlash, FiTrash2, FiUserMinus, FiUserPlus, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiCheck, FiChevronDown, FiCopy, FiImage, FiLock, FiMessageCircle, FiSearch, FiSend, FiSlash, FiTrash2, FiUpload, FiUserMinus, FiUserPlus, FiX } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
 import { ago } from '@/lib/ago';
 import { Dot, Status, useTick } from '@/components/Presence';
 import { INBOX_EVENT, RESYNC_EVENT } from '@/components/PresenceBeacon';
 import { everyVisible } from '@/lib/visible';
 
-type Friend = { contactId: string; userId: string; name: string; online: boolean; lastSeen: string; peerSeen?: string; unread: number; last: { text: string; createdAt: string; mine: boolean } | null };
+type Friend = { pinned?: boolean; contactId: string; userId: string; name: string; online: boolean; lastSeen: string; peerSeen?: string; unread: number; last: { text: string; createdAt: string; mine: boolean } | null };
 type Pend = { contactId: string; userId: string; name: string; createdAt: string };
 type Data = { me: { id: string; name: string }; friends: Friend[]; incoming: Pend[]; outgoing: Pend[] };
 // pending: pesan baru yang belum dikonfirmasi server (tampil langsung, jam kecil) atau gagal (bisa dicoba lagi). cid: id lokal agar elemen tidak dibuat ulang saat id server datang.
 type Msg = { id: string; contactId: string; from: string; to: string; name: string; text: string; createdAt: string; pending?: 'sending' | 'failed'; cid?: string; deleted?: boolean };
+// Latar belakang chat: pilihan disimpan di perangkat ini (localStorage). 'default' = tampilan bawaan; 'img' = gambar sendiri (diperkecil dulu).
+type Bg = { id: string; img?: string };
+const BG_LS = 'tf-chat-bg-v1';
+const BGS: { id: string; label: string; css: string }[] = [
+  { id: 'sage', label: 'Hijau', css: 'linear-gradient(160deg,#e3efe7,#cfe3d8)' },
+  { id: 'sky', label: 'Langit', css: 'linear-gradient(160deg,#e0eefb,#cfe0f7)' },
+  { id: 'sunset', label: 'Senja', css: 'linear-gradient(160deg,#fde7d9,#f8d3dc)' },
+  { id: 'lavender', label: 'Lavender', css: 'linear-gradient(160deg,#ece6fb,#dcd3f5)' },
+  { id: 'sand', label: 'Pasir', css: 'linear-gradient(160deg,#f4ecdc,#e9dcc3)' },
+  { id: 'night', label: 'Malam', css: 'linear-gradient(160deg,#0f1b2d,#16263d)' },
+  { id: 'forest', label: 'Hutan', css: 'linear-gradient(160deg,#10261f,#1b3a2f)' },
+  { id: 'graphite', label: 'Grafit', css: '#1c1f26' },
+];
+const bgCss = (b: Bg) => (b.id === 'img' && b.img ? `center / cover no-repeat url(${b.img})` : BGS.find((x) => x.id === b.id)?.css || '');
+// Perkecil gambar (maks. 1280px, JPEG) supaya muat di localStorage
+const shrink = (file: File) => new Promise<string>((ok, no) => {
+  const url = URL.createObjectURL(file); const im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 1280 / Math.max(im.width, im.height)); const c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.72));
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); no(new Error('bad')); }; im.src = url;
+});
 const byLast = (a: Friend, b: Friend) => (b.last?.createdAt || '').localeCompare(a.last?.createdAt || '') || a.name.localeCompare(b.name, 'id');
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -64,6 +88,25 @@ export default function ChatHub() {
   const tTimers = useRef<Record<string, any>>({}); const lastTy = useRef(0);
   const box = useRef<HTMLDivElement>(null); const stick = useRef(true); const activeRef = useRef<string | null>(null); const timer = useRef<any>(null);
   const dataRef = useRef<Data | null>(null);
+  const [bg, setBg] = useState<Bg>({ id: 'default' }); const [bgOpen, setBgOpen] = useState(false); const bgBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(BG_LS) || 'null'); if (v && typeof v.id === 'string' && (v.id !== 'img' || typeof v.img === 'string')) setBg(v); } catch {} }, []);
+  const pickBg = (b: Bg) => {
+    setBg(b);
+    try { if (b.id === 'default') localStorage.removeItem(BG_LS); else localStorage.setItem(BG_LS, JSON.stringify(b)); } catch { toast.error('Latar belakang tidak bisa disimpan di perangkat ini.'); }
+  };
+  async function uploadBg(f?: File | null) {
+    if (!f) return; if (!f.type.startsWith('image/')) return toast.error('Pilih file gambar.');
+    try { pickBg({ id: 'img', img: await shrink(f) }); setBgOpen(false); } catch { toast.error('Gambar tidak bisa dibaca.'); }
+  }
+  // Tutup panel latar bila klik di luar / tekan Escape
+  useEffect(() => {
+    if (!bgOpen) return;
+    const down = (e: MouseEvent) => { if (!bgBox.current?.contains(e.target as Node)) setBgOpen(false); };
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setBgOpen(false); };
+    document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
+  }, [bgOpen]);
+  useEffect(() => { setBgOpen(false); }, [active]);
   useTick();
   activeRef.current = active; dataRef.current = data;
   // Klik alert chat membuka percakapan yang dimaksud (?c=<contactId>)
@@ -72,7 +115,8 @@ export default function ChatHub() {
   const sp = useSearchParams(); const want = sp.get('c'); const stamp = sp.get('t'); const opened = useRef('');
   useEffect(() => {
     const k = want ? `${want}|${stamp || ''}` : '';
-    if (want && k !== opened.current && data?.friends.some((f) => f.contactId === want)) { opened.current = k; setActive(want); }
+    const target = want === 'dev' ? data?.friends.find((f) => f.pinned)?.contactId : want; // ?c=dev membuka chat Developer
+    if (target && k !== opened.current && data?.friends.some((f) => f.contactId === target)) { opened.current = k; setActive(target); }
   }, [want, stamp, data]);
 
   const load = useCallback(async () => {
@@ -175,6 +219,7 @@ export default function ChatHub() {
     setUid(''); toast.success(d.status === 'accepted' ? `Kamu sekarang berteman dengan ${d.name}.` : `Permintaan dikirim ke ${d.name}.`); load();
   }
   async function act(contactId: string, action: string, ok: string) {
+    if (action === 'remove' && data?.friends.find((f) => f.contactId === contactId)?.pinned) return toast.error('Kontak Developer tidak bisa dihapus.');
     const r = await fetch('/api/chat/contacts', json('PATCH', { contactId, action })); const d = await r.json().catch(() => ({}));
     if (!r.ok) return toast.error(d.error || 'Gagal memproses.'); toast.success(ok); if (action === 'remove' && contactId === active) setActive(null); load();
   }
@@ -272,11 +317,11 @@ export default function ChatHub() {
             {list.map((f, i) => (
               <button key={f.contactId} onClick={() => setActive(f.contactId)} aria-current={f.contactId === active} style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }} className={`a-rise relative flex w-full items-center gap-3 overflow-hidden rounded-2xl p-2.5 pl-3 text-left transition duration-200 active:scale-[.98] ${f.contactId === active ? 'bg-moss/10 shadow-sm' : 'hover:translate-x-0.5 hover:bg-ink/5'}`}>
                 {f.contactId === active && <span aria-hidden className="a-fade absolute inset-y-3 left-0 w-1 rounded-r-full bg-moss" />}
-                <Avatar name={f.name} online={f.online} size="lg" />
+                <Avatar name={f.name} online={f.pinned ? undefined : f.online} size="lg" />
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-2"><span className={`truncate text-sm ${f.unread ? 'font-semibold' : 'font-medium'}`}>{f.name}</span>{f.last && <span className={`shrink-0 text-[10px] ${f.unread ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-ink/40'}`}>{hm(f.last.createdAt)}</span>}</span>
+                  <span className="flex items-baseline justify-between gap-2"><span className={`flex min-w-0 items-center gap-1.5 text-sm ${f.unread ? 'font-semibold' : 'font-medium'}`}><span className="truncate">{f.name}</span>{f.pinned && <span className="shrink-0 rounded-full bg-moss/15 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-moss">Resmi</span>}</span>{f.last && <span className={`shrink-0 text-[10px] ${f.unread ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-ink/40'}`}>{hm(f.last.createdAt)}</span>}</span>
                   <span className={`mt-0.5 flex items-center gap-1 text-xs ${f.unread ? 'text-ink/80' : 'text-ink/55'}`}>
-                    <span className="min-w-0 flex-1 truncate">{typing[f.contactId] ? <Typing /> : f.last ? `${f.last.mine ? 'Kamu: ' : ''}${f.last.text}` : f.online ? 'Online' : 'Belum ada pesan'}</span>
+                    <span className="min-w-0 flex-1 truncate">{typing[f.contactId] ? <Typing /> : f.last ? `${f.last.mine ? 'Kamu: ' : ''}${f.last.text}` : f.pinned ? 'Tanya, lapor bug, atau beri saran' : f.online ? 'Online' : 'Belum ada pesan'}</span>
                     {f.unread > 0 && <span key={f.unread} className="a-pop grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white shadow-sm shadow-emerald-500/40">{f.unread}</span>}
                   </span>
                 </span>
@@ -317,14 +362,38 @@ export default function ChatHub() {
           <>
             <header className="relative z-[2] flex items-center gap-2 border-b border-ink/10 bg-card/80 px-2 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] shadow-sm backdrop-blur-xl sm:gap-3 sm:px-4 md:pt-2.5">
               <button onClick={() => setActive(null)} aria-label="Kembali ke daftar teman" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl transition hover:bg-ink/5 active:scale-90 md:hidden"><FiArrowLeft size={20} /></button>
-              <Avatar name={friend.name} online={friend.online} size="lg" />
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold sm:text-base">{friend.name}</p><p className="truncate text-xs">{typing[friend.contactId] ? <Typing name={friend.name} /> : <Status online={friend.online} lastSeen={friend.lastSeen} />}</p></div>
-              <button onClick={() => { if (confirm(`Hapus ${friend.name} dari teman? Riwayat chat kalian juga dihapus.`)) act(friend.contactId, 'remove', 'Teman dihapus.'); }} aria-label="Hapus teman" title="Hapus teman" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink/40 transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-90"><FiUserMinus size={17} /></button>
+              <Avatar name={friend.name} online={friend.pinned ? undefined : friend.online} size="lg" />
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold sm:text-base">{friend.name}{friend.pinned && <span className="ml-2 rounded-full bg-moss/15 px-2 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-moss">Resmi</span>}</p><p className="truncate text-xs">{friend.pinned ? <span className="text-ink/50">Pengembang TodoFlow · balasan bisa tertunda</span> : typing[friend.contactId] ? <Typing name={friend.name} /> : <Status online={friend.online} lastSeen={friend.lastSeen} />}</p></div>
+              <div ref={bgBox} className="relative shrink-0">
+                <button type="button" onClick={() => setBgOpen((v) => !v)} aria-expanded={bgOpen} aria-label="Ubah latar belakang chat" title="Latar belakang chat" className={`grid h-10 w-10 place-items-center rounded-xl transition active:scale-90 ${bgOpen ? 'bg-moss/10 text-moss' : 'text-ink/45 hover:bg-ink/5 hover:text-moss'}`}><FiImage size={17} /></button>
+                {bgOpen && (
+                  <div role="dialog" aria-label="Latar belakang chat" className="a-drop absolute right-0 top-full z-10 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-ink/10 bg-card p-3 shadow-2xl shadow-black/20">
+                    <p className="mb-2 text-xs font-semibold text-ink/60">Latar belakang chat</p>
+                    <div className="grid grid-cols-4 gap-2">
+                      <button type="button" onClick={() => pickBg({ id: 'default' })} aria-pressed={bg.id === 'default'} title="Bawaan" className={`grid h-12 place-items-center rounded-xl bg-ink/[0.05] text-[10px] font-medium text-ink/60 ring-2 transition active:scale-90 ${bg.id === 'default' ? 'ring-moss' : 'ring-transparent hover:ring-ink/20'}`}>Bawaan</button>
+                      {BGS.map((b) => (
+                        <button key={b.id} type="button" onClick={() => pickBg({ id: b.id })} aria-pressed={bg.id === b.id} aria-label={b.label} title={b.label} style={{ background: b.css }} className={`h-12 rounded-xl ring-2 ring-offset-1 ring-offset-card transition active:scale-90 ${bg.id === b.id ? 'ring-moss' : 'ring-transparent hover:ring-ink/20'}`} />
+                      ))}
+                    </div>
+                    <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-ink/20 py-2.5 text-xs font-medium text-ink/70 transition hover:border-moss hover:text-moss focus-within:ring-2 focus-within:ring-moss">
+                      <FiUpload size={14} />Pakai gambar sendiri
+                      <input type="file" accept="image/*" className="sr-only" onChange={(e) => { uploadBg(e.target.files?.[0]); e.target.value = ''; }} />
+                    </label>
+                    <p className="mt-2 text-[11px] leading-snug text-ink/45">Tersimpan di perangkat ini saja, tidak terlihat oleh temanmu.</p>
+                  </div>
+                )}
+              </div>
+              {friend.pinned ? (
+                <span title="Kontak Developer permanen dan tidak bisa dihapus" aria-label="Kontak permanen" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink/35"><FiLock size={16} /></span>
+              ) : <button onClick={() => { if (confirm(`Hapus ${friend.name} dari teman? Riwayat chat kalian juga dihapus.`)) act(friend.contactId, 'remove', 'Teman dihapus.'); }} aria-label="Hapus teman" title="Hapus teman" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink/40 transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-90"><FiUserMinus size={17} /></button>}
             </header>
 
-            <div className="c-wall relative min-h-0 flex-1 overflow-hidden bg-ink/[0.025]">
-              <span aria-hidden className="a-float pointer-events-none absolute -left-10 top-10 h-48 w-48 rounded-full bg-moss/10 blur-3xl" />
-              <span aria-hidden className="a-float pointer-events-none absolute -right-10 bottom-10 h-56 w-56 rounded-full bg-sky-400/10 blur-3xl [animation-delay:-4s]" />
+            <div className={`relative min-h-0 flex-1 overflow-hidden ${bgCss(bg) ? '' : 'c-wall bg-ink/[0.025]'}`} style={bgCss(bg) ? { background: bgCss(bg) } : undefined}>
+              {!bgCss(bg) && <>
+                <span aria-hidden className="a-float pointer-events-none absolute -left-10 top-10 h-48 w-48 rounded-full bg-moss/10 blur-3xl" />
+                <span aria-hidden className="a-float pointer-events-none absolute -right-10 bottom-10 h-56 w-56 rounded-full bg-sky-400/10 blur-3xl [animation-delay:-4s]" />
+              </>}
+              {bg.id === 'img' && <span aria-hidden className="pointer-events-none absolute inset-0 bg-black/15" />}
               <div ref={box} onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80; stick.current = near; setAtBottom(near); }} className="relative z-[1] h-full overflow-y-auto overscroll-contain px-3 py-4 sm:px-5" role="log" aria-live="polite">
                 {msgs === null && <div className="space-y-3 py-2" aria-label="Memuat pesan">{['w-40', 'ml-auto w-56', 'w-32', 'ml-auto w-44', 'w-52'].map((w, i) => <div key={i} className={`c-shimmer h-10 rounded-2xl ${w}`} />)}</div>}
                 {msgs?.length === 0 && <p className="a-rise mx-auto my-10 max-w-[16rem] rounded-2xl bg-card px-4 py-3 text-center text-sm text-ink/55 shadow-sm ring-1 ring-ink/10">👋 Belum ada pesan. Sapa {friend.name.split(/\s+/)[0]}!</p>}

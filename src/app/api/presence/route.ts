@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { getUid } from '@/lib/auth';
 import { connect, disconnect, touch } from '@/lib/presence';
 import { on } from '@/lib/bus';
@@ -6,7 +7,7 @@ export const runtime = 'nodejs';
 // Koneksi SSE yang tetap terbuka selama pengguna membuka aplikasi: terbuka = online, putus = offline (setelah jeda singkat).
 // 'X-Accel-Buffering: no' mencegah nginx/proxy menahan event (tanpa ini pesan chat bisa tertunda sampai buffer penuh).
 // 'retry: 2000' membuat browser menyambung ulang dalam 2 detik, bukan ~3 detik bawaan.
-export async function GET(req: Request) {
+async function _GET(req: Request) {
   const u = await getUid(); if (!u) return new Response('Belum login', { status: 401 });
   const enc = new TextEncoder(); let end = () => {};
   const stream = new ReadableStream({
@@ -25,3 +26,4 @@ export async function GET(req: Request) {
   });
   return new Response(stream, { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' } });
 }
+export const GET = mon(_GET);

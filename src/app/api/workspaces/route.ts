@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
 import { getUid } from '@/lib/auth';
@@ -11,7 +12,7 @@ const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s 
 // Buat grup ({name, visibility: 'public'|'private', description}),
 // gabung lewat ID ({code}): grup publik langsung masuk, grup PRIVAT membuat permintaan yang harus disetujui admin (balasan 202 {pending:true}).
 // gabung grup publik langsung ({joinId}).
-export async function POST(req: Request) {
+async function _POST(req: Request) {
   const u = await getUid(); if (!u) return err('Belum login', 401);
   const b = await req.json().catch(() => ({}));
   if (b.code || b.joinId) {
@@ -42,3 +43,4 @@ export async function POST(req: Request) {
   }
   return NextResponse.json(w);
 }
+export const POST = mon(_POST);

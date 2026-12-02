@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { sendMail } from '@/lib/mail';
@@ -9,7 +10,7 @@ export const maxDuration = 60;
 // Ringkasan mingguan lewat email (jadwalkan tiap Senin pagi dengan header Authorization: Bearer CRON_SECRET).
 // Berisi tugas selesai, jam fokus, tugas terlambat, dan streak. Bila GEMINI_API_KEY diatur, ditambah kalimat penyemangat dari Gemini.
 // Parameter ?dry=1 hanya menghitung tanpa mengirim email.
-export async function GET(req: Request) {
+async function _GET(req: Request) {
   const sec = process.env.CRON_SECRET;
   if (!sec || req.headers.get('authorization') !== `Bearer ${sec}`) return NextResponse.json({ error: 'Dilarang' }, { status: 401 });
   const dry = new URL(req.url).searchParams.get('dry') === '1';
@@ -39,3 +40,4 @@ export async function GET(req: Request) {
   }
   return NextResponse.json({ sent, skipped, failed, dry });
 }
+export const GET = mon(_GET);

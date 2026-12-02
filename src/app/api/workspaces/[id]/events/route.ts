@@ -1,9 +1,10 @@
+import { mon } from '@/lib/monitor';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { on } from '@/lib/bus';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+async function _GET(req: Request, { params }: { params: { id: string } }) {
   const u = await getUid();
   if (!u || !(await db.isMember(params.id, u))) return new Response('Dilarang', { status: 403 });
   const enc = new TextEncoder(); let off = () => {}; let hb: any; let done = false;
@@ -20,3 +21,4 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   });
   return new Response(stream, { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' } });
 }
+export const GET = mon(_GET);

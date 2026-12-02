@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
@@ -9,9 +10,10 @@ import { notifyMention } from '@/lib/tasknotify';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 type P = { params: { id: string } };
 async function who(id: string) { const u = await getUid(); return u && (await db.isMember(id, u)) ? u : null; }
-export async function GET(_: Request, { params }: P) { if (!(await who(params.id))) return err('Dilarang', 403); return NextResponse.json(await db.listEvents(params.id)); }
+// Kebiasaan (habit & habitlog) bersifat pribadi: hanya dikirim ke pemiliknya
+async function _GET(_: Request, { params }: P) { const u = await who(params.id); if (!u) return err('Dilarang', 403); return NextResponse.json((await db.listEvents(params.id)).filter((e) => !(e.type === 'habit' || e.type === 'habitlog') || e.userId === u)); }
 // Tambah komentar ({taskId,text}) atau template checklist ({kind:'template',text,data})
-export async function POST(req: Request, { params }: P) {
+async function _POST(req: Request, { params }: P) {
   const u = await who(params.id); if (!u) return err('Dilarang', 403);
   const b = await req.json(); const text = String(b.text || '').trim().slice(0, 1000); if (!text) return err('Teks wajib diisi');
   if (b.kind === 'template') await logEv(params.id, '', u, 'template', text.slice(0, 60), String(b.data || '[]').slice(0, 20000));
@@ -19,9 +21,12 @@ export async function POST(req: Request, { params }: P) {
   return NextResponse.json({ ok: 1 });
 }
 // Hapus template, atau komentar milik sendiri
-export async function DELETE(req: Request, { params }: P) {
+async function _DELETE(req: Request, { params }: P) {
   const u = await who(params.id); if (!u) return err('Dilarang', 403);
   const { id } = await req.json(); const e = (await db.listEvents(params.id)).find((x) => x.id === id);
   if (!e || !(e.type === 'template' || (e.type === 'comment' && e.userId === u))) return err('Tidak bisa dihapus', 403);
   await db.deleteEvent(id); emit(params.id, 'log'); return NextResponse.json({ ok: 1 });
 }
+export const GET = mon(_GET);
+export const POST = mon(_POST);
+export const DELETE = mon(_DELETE);

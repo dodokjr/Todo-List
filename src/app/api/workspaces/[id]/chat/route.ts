@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
 import { getUid } from '@/lib/auth';
@@ -19,14 +20,14 @@ const EMOJIS = ['👍', '❤️', '😂', '🎉', '🙏', '👀'];
 const reacts = (s?: string): Record<string, string[]> => { try { const o = JSON.parse(s || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
 const view = (m: { id: string; userId: string; text: string; createdAt: string; reacts?: string; replyTo?: string }, name: string) => ({ id: m.id, userId: m.userId, name, text: m.text, createdAt: m.createdAt, reacts: reacts(m.reacts), replyTo: m.replyTo || '' });
 // Riwayat: 100 pesan terakhir
-export async function GET(_: Request, { params }: P) {
+async function _GET(_: Request, { params }: P) {
   if (!(await who(params.id))) return err('Dilarang', 403);
   const ms = await db.listMessages(params.id, 100); const names = new Map<string, string>();
   for (const id of new Set(ms.map((m) => m.userId))) names.set(id, (await db.userById(id))?.name || 'Mantan anggota');
   return NextResponse.json(ms.map((m) => view(m, names.get(m.userId)!)));
 }
 // Kirim pesan ({text}); dikirim ke semua anggota lewat SSE sebagai "chat+{json}"
-export async function POST(req: Request, { params }: P) {
+async function _POST(req: Request, { params }: P) {
   const u = await who(params.id); if (!u) return err('Dilarang', 403);
   if (limited(`chat:${u}`, 20, 10000)) return err('Terlalu cepat, tunggu sebentar', 429);
   const b = await req.json().catch(() => ({})); const text = String(b.text || '').trim().slice(0, 1000);
@@ -47,7 +48,7 @@ export async function POST(req: Request, { params }: P) {
   return NextResponse.json(out);
 }
 // Hapus pesan: milik sendiri, atau admin boleh menghapus pesan siapa pun
-export async function DELETE(req: Request, { params }: P) {
+async function _DELETE(req: Request, { params }: P) {
   const u = await who(params.id); if (!u) return err('Dilarang', 403);
   const { id } = await req.json().catch(() => ({})); const m = await db.messageById(String(id));
   if (!m || m.workspaceId !== params.id) return err('Pesan tidak ditemukan', 404);
@@ -56,7 +57,7 @@ export async function DELETE(req: Request, { params }: P) {
 }
 
 // Reaksi emoji ({id, emoji}): menekan emoji yang sama lagi membatalkannya. Dikirim ke semua anggota sebagai "chatr+{id,reacts}".
-export async function PATCH(req: Request, { params }: P) {
+async function _PATCH(req: Request, { params }: P) {
   const u = await who(params.id); if (!u) return err('Dilarang', 403);
   const { id, emoji } = await req.json().catch(() => ({}));
   if (!EMOJIS.includes(emoji)) return err('Emoji tidak valid');
@@ -67,3 +68,7 @@ export async function PATCH(req: Request, { params }: P) {
   await db.updateMessage(m.id, { reacts: Object.keys(r).length ? JSON.stringify(r) : '' });
   emit(params.id, 'chatr+' + JSON.stringify({ id: m.id, reacts: r })); return NextResponse.json({ ok: 1, reacts: r });
 }
+export const GET = mon(_GET);
+export const POST = mon(_POST);
+export const DELETE = mon(_DELETE);
+export const PATCH = mon(_PATCH);

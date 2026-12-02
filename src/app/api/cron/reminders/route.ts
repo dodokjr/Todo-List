@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { sendMail } from '@/lib/mail';
@@ -5,7 +6,7 @@ import { addDays, wibDay } from '@/lib/taskx';
 export const dynamic = 'force-dynamic';
 // Kirim email pengingat. Bawaan: tugas jatuh tempo hari ini, besok, atau sudah lewat. Bila tugas punya pengingat kustom
 // (remind = 0/1/2/3/7 hari sebelum tenggat), email dikirim mulai hari itu. Satu kali per tenggat (reminded='1').
-export async function GET(req: Request) {
+async function _GET(req: Request) {
   const sec = process.env.CRON_SECRET;
   if (!sec || req.headers.get('authorization') !== `Bearer ${sec}`) return NextResponse.json({ error: 'Dilarang' }, { status: 401 });
   const today = wibDay(); let sent = 0; let failed = 0;
@@ -25,3 +26,4 @@ export async function GET(req: Request) {
   }
   return NextResponse.json({ sent, failed });
 }
+export const GET = mon(_GET);

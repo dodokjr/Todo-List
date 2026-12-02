@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
 import { isDev } from '@/lib/dev';
@@ -11,7 +12,7 @@ const KINDS = ['birthday', 'sleep', 'info'];
 // POST {kind, title, message, target: 'all' | userId, daily: '' | 'HH:MM'}
 // Alert sekali kirim berlaku 24 jam (pengguna offline tetap melihatnya saat membuka aplikasi); alert harian berlaku sampai dihapus.
 // Yang sedang online menerimanya langsung lewat koneksi SSE.
-export async function POST(req: Request) {
+async function _POST(req: Request) {
   if (!(await isDev())) return err('Dilarang', 403);
   const b = await req.json().catch(() => ({}));
   const title = String(b.title || '').trim().slice(0, 80); const message = String(b.message || '').trim().slice(0, 500);
@@ -27,9 +28,11 @@ export async function POST(req: Request) {
   return NextResponse.json({ alert: a, delivered: ids.length });
 }
 // DELETE {id}
-export async function DELETE(req: Request) {
+async function _DELETE(req: Request) {
   if (!(await isDev())) return err('Dilarang', 403);
   const { id } = await req.json().catch(() => ({}));
   if (!id) return err('ID alert wajib');
   await db.deleteAlert(String(id)); return NextResponse.json({ ok: 1 });
 }
+export const POST = mon(_POST);
+export const DELETE = mon(_DELETE);

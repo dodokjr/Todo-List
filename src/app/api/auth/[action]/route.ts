@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
@@ -10,7 +11,7 @@ import { sendReset } from '@/lib/mail';
 import { limited } from '@/lib/limit';
 import { checkDev, setDevSession } from '@/lib/dev';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
-export async function POST(req: Request, { params }: { params: { action: string } }) {
+async function _POST(req: Request, { params }: { params: { action: string } }) {
   const b = await req.json().catch(() => ({}));
   const email = String(b.email || '').trim().toLowerCase(); const pw = String(b.password || '');
   const ip = req.headers.get('x-forwarded-for') || 'x';
@@ -48,3 +49,4 @@ export async function POST(req: Request, { params }: { params: { action: string 
   }
   return err('Tidak ditemukan', 404);
 }
+export const POST = mon(_POST);

@@ -248,8 +248,8 @@ export default function MusicPlayer() {
         </div>
 
         {open && (
-          <section aria-label="Pemutar musik" className={`mp-in flex ${cur?.yt ? 'max-h-[min(48vh,26rem)]' : 'max-h-[min(70vh,34rem)]'} w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-ink/10 bg-card/95 shadow-2xl shadow-black/20 backdrop-blur-xl`}>
-            <div className="flex items-center justify-between gap-2 px-4 pt-3">
+          <section aria-label="Pemutar musik" style={{ maxHeight: cur?.yt ? `min(32rem, calc(100dvh - ${bottom} - 200px - 1.5rem))` : 'min(70dvh, 34rem)' }} className={`mp-in flex ${cur?.yt ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} w-[min(22rem,calc(100vw-2rem))] flex-col  rounded-3xl border border-ink/10 bg-card/95 shadow-2xl shadow-black/20 backdrop-blur-xl`}>
+            <div className="sticky top-0 z-[1] flex items-center justify-between gap-2 bg-card/95 px-4 pb-1 pt-3 backdrop-blur">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-moss"><FiMusic size={13} aria-hidden />Musik gratis</p>
               <button type="button" onClick={() => setOpen(false)} aria-label="Tutup pemutar" className={iconBtn}><FiChevronDown size={18} /></button>
             </div>
@@ -310,7 +310,7 @@ export default function MusicPlayer() {
               <button type="button" onClick={() => load(q.trim())} aria-label="Muat ulang daftar" title="Muat ulang" className={iconBtn}><FiRefreshCw size={15} className={listLoading ? 'animate-spin' : ''} /></button>
             </form>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2" aria-busy={listLoading}>
+            <div className={cur?.yt ? 'min-h-[14rem] shrink-0 px-2 pb-2' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2'} aria-busy={listLoading}>
               {note && <p className="mx-1 mb-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{note}</p>}
               {err && <p role="alert" className="mx-1 mb-2 flex items-start gap-2 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-600 dark:text-rose-400"><FiAlertCircle className="mt-0.5 shrink-0" aria-hidden />{err}</p>}
               {listLoading && !queue.length && [0, 1, 2, 3].map((i) => <div key={i} className="mx-1 my-1.5 h-12 animate-pulse rounded-xl bg-ink/5" />)}

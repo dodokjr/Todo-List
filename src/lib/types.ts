@@ -14,9 +14,9 @@ export type DM = { id: string; contactId: string; from: string; to: string; text
 export type Update = { id: string; version: string; title: string; items: string; createdAt: string };
 export type Alert = { id: string; kind: 'birthday' | 'sleep' | 'info' | string; title: string; message: string; target: string; daily: string; createdAt: string; expiresAt: string };
 export type Task = { id: string; workspaceId: string; title: string; status: string; priority: string; due: string; assignee: string; start: string; checklist: string; timeSec: string; timerStart: string; repeat: string; reminded: string; createdBy: string; createdAt: string; labels?: string; links?: string; remind?: string }; // labels: dipisah koma; links: JSON [{t,u}]; remind: hari sebelum tenggat ('' = bawaan)
-export type Ev = { id: string; workspaceId: string; taskId: string; userId: string; type: string; text: string; data: string; createdAt: string }; // type: comment | activity | time | template
+export type Ev = { id: string; workspaceId: string; taskId: string; userId: string; type: string; text: string; data: string; createdAt: string }; // type: comment | activity | time | template | goal | habit | habitlog | dep
 export interface Store {
-  addEvent(e: Ev): Promise<void>; listEvents(wid: string): Promise<Ev[]>; deleteEvent(id: string): Promise<void>; dueTasks(upTo: string): Promise<Task[]>;
+  addEvent(e: Ev): Promise<void>; updateEvent(id: string, p: Partial<Ev>): Promise<void>; listEvents(wid: string): Promise<Ev[]>; deleteEvent(id: string): Promise<void>; dueTasks(upTo: string): Promise<Task[]>;
   userByEmail(e: string): Promise<User | null>; userById(id: string): Promise<User | null>; userByReset(t: string): Promise<User | null>;
   createUser(u: User): Promise<void>; updateUser(id: string, p: Partial<User>): Promise<void>;
   createWorkspace(w: Workspace): Promise<void>; workspaceByCode(c: string): Promise<Workspace | null>; workspaceById(id: string): Promise<Workspace | null>; listPublicWorkspaces(): Promise<Workspace[]>; listWorkspaces(uid: string): Promise<Workspace[]>;

@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
 import { getUid } from '@/lib/auth';
@@ -11,7 +12,7 @@ const ST: Record<string, string> = { todo: 'todo', doing: 'doing', done: 'done',
 const PR: Record<string, string> = { low: 'low', med: 'med', high: 'high', rendah: 'low', sedang: 'med', tinggi: 'high' };
 const date = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '').trim()) ? String(v).trim() : '');
 // Impor tugas dari CSV yang sudah diurai di klien: {tasks:[{title,priority,status,due,start,assignee,labels}]}, maksimal 200 baris
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+async function _POST(req: Request, { params }: { params: { id: string } }) {
   const u = await getUid(); if (!u || !(await db.isMember(params.id, u))) return err('Dilarang', 403);
   const b = await req.json().catch(() => ({})); const rows: any[] = Array.isArray(b.tasks) ? b.tasks.slice(0, 200) : [];
   if (!rows.length) return err('Tidak ada tugas untuk diimpor');
@@ -30,3 +31,4 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (n) { await logEv(params.id, '', u, 'activity', `mengimpor ${n} tugas dari CSV`); emit(params.id, 'tasks'); }
   return NextResponse.json({ ok: 1, imported: n });
 }
+export const POST = mon(_POST);

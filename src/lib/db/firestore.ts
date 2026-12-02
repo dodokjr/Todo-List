@@ -52,6 +52,7 @@ export const firestoreStore: Store = {
   setRole: async (w, u, role) => { await col('members').doc(mid(w, u)).update({ role }); },
   removeMember: async (w, u) => { await col('members').doc(mid(w, u)).delete(); },
   addEvent: async (e) => { await col('events').doc(e.id).set(e); },
+  updateEvent: async (id, p) => { await col('events').doc(id).update(p as any); },
   deleteEvent: async (id) => { await col('events').doc(id).delete(); },
   listEvents: async (w) => (await list<Ev>(col('events').where('workspaceId', '==', w))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   dueTasks: async (up) => (await list<Task>(col('tasks').where('due', '>=', '2000-01-01').where('due', '<=', up))).filter((t) => t.status !== 'done' && t.reminded !== '1'),
@@ -97,3 +98,6 @@ export const firestoreStore: Store = {
   updateTask: async (id, p) => { await col('tasks').doc(id).update(p as any); },
   deleteTask: async (id) => { await col('tasks').doc(id).delete(); },
 };
+
+// Akses mentah Firestore untuk sinkronisasi & pengukuran (lib/sync.ts, lib/sysinfo.ts)
+export const fsRaw = fs;

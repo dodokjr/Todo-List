@@ -66,7 +66,7 @@ export const sheetsStore: Store = {
   requestById: (id) => find<JoinRequest>('requests', (r) => r.id === id),
   deleteRequest: (id) => del('requests', byId(id)),
   addMember: (m) => add('members', m),
-  addEvent: (e) => add('events', e), deleteEvent: (id) => del('events', byId(id)),
+  addEvent: (e) => add('events', e), updateEvent: (id, p) => upd('events', byId(id), p), deleteEvent: (id) => del('events', byId(id)),
   listEvents: async (w) => (await all<Ev>('events')).filter((e) => e.workspaceId === w),
   dueTasks: async (up) => (await all<Task>('tasks')).filter((t) => t.due && t.due <= up && t.status !== 'done' && t.reminded !== '1'),
   listUsers: () => all<User>('users'), deleteUser: (id) => del('users', byId(id)),
@@ -85,3 +85,6 @@ export const sheetsStore: Store = {
   taskById: (id) => find<Task>('tasks', (t) => t.id === id),
   createTask: (t) => add('tasks', t), updateTask: (id, p) => upd('tasks', byId(id), p), deleteTask: (id) => del('tasks', byId(id)),
 };
+
+// Dipakai lib/sync.ts dan lib/sysinfo.ts (penyalinan data & pengukuran storage)
+export const sheetsIo = { cols, api, sid: SID, all: all as <T>(tab: string) => Promise<T[]> };

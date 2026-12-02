@@ -1,10 +1,11 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { isOnline, lastSeenOf } from '@/lib/presence';
 export const dynamic = 'force-dynamic';
 // "Teman" = semua anggota dari grup tim yang kamu ikuti, lengkap dengan status online dan terakhir online
-export async function GET() {
+async function _GET() {
   const u = await getUid(); if (!u) return NextResponse.json({ error: 'Belum login' }, { status: 401 });
   const teams = (await db.listWorkspaces(u)).filter((w) => w.type === 'team');
   const groups = new Map<string, string[]>();
@@ -18,3 +19,4 @@ export async function GET() {
   out.sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeen.localeCompare(a.lastSeen) || a.name.localeCompare(b.name, 'id'));
   return NextResponse.json(out);
 }
+export const GET = mon(_GET);

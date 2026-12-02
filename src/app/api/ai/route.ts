@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
@@ -12,10 +13,10 @@ const SYS = 'Kamu adalah asisten produktivitas di aplikasi TodoFlow. Selalu jawa
 
 type Msg = { role: 'user' | 'model'; text: string };
 
-export async function GET() { return NextResponse.json({ enabled: aiEnabled() }); }
+async function _GET() { return NextResponse.json({ enabled: aiEnabled() }); }
 
 // Asisten AI (Gemini). action: 'plan' (pecah tujuan jadi tugas), 'summarize' (ringkas chat grup), 'focus' (saran prioritas hari ini), 'chat' (percakapan bebas dengan konteks tugasmu)
-export async function POST(req: Request) {
+async function _POST(req: Request) {
   const u = await getUid(); if (!u) return err('Belum login', 401);
   if (!aiEnabled()) return err('Fitur AI belum aktif. Admin server perlu mengisi GEMINI_API_KEY.', 503);
   if (limited(`ai:${u}`, 20, 600000)) return err('Terlalu sering memakai AI, coba lagi beberapa menit lagi.', 429);
@@ -105,3 +106,5 @@ ${ctx}
     console.error('[ai]', e); return err('AI sedang bermasalah, coba lagi.', 500);
   }
 }
+export const GET = mon(_GET);
+export const POST = mon(_POST);

@@ -1,5 +1,7 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { limited } from '@/lib/limit';
+import { getUid } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -161,7 +163,8 @@ function interleave(lists: Track[][]): Track[] {
   return out;
 }
 
-export async function GET(req: Request) {
+async function _GET(req: Request) {
+  if (!(await getUid())) return NextResponse.json({ error: 'Masuk dulu untuk memutar musik.' }, { status: 401 });
   const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
   if (limited(`music:${ip}`, 60, 60000)) return NextResponse.json({ error: 'Terlalu sering, coba lagi sebentar lagi.' }, { status: 429 });
 
@@ -221,3 +224,4 @@ export async function GET(req: Request) {
   cache.set(key, { t: Date.now(), d: result });
   return NextResponse.json(result);
 }
+export const GET = mon(_GET);

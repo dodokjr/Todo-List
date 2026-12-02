@@ -49,8 +49,8 @@ export default async function Root({ children }: { children: React.ReactNode }) 
         <Toaster />
         {/* Status online + alert chat real-time di semua halaman selama sudah login */}
         <GlobalRealtime initialUid={uid} />
-        {/* Pemutar musik: ada di root layout supaya lagu tidak berhenti saat pindah halaman */}
-        <MusicLoader />
+        {/* Pemutar musik: ada di root layout supaya lagu tidak berhenti saat pindah halaman. Hanya tampil jika sudah login */}
+        <MusicLoader initialUid={uid} />
       </body>
     </html>
   );

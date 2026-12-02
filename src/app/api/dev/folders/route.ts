@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { isDev } from '@/lib/dev';
 import { db } from '@/lib/db';
@@ -7,7 +8,7 @@ import { unusedReasons } from '@/lib/folders';
 export const dynamic = 'force-dynamic';
 // DELETE {ids: string[], days: number}: hapus folder. Server menilai ulang dan hanya menghapus yang memang tidak terpakai
 // (folder pribadi milik pengguna aktif dan folder yang sudah aktif lagi dilewati).
-export async function DELETE(req: Request) {
+async function _DELETE(req: Request) {
   if (!(await isDev())) return NextResponse.json({ error: 'Dilarang' }, { status: 403 });
   const b = await req.json().catch(() => ({}));
   const ids: string[] = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 500) : []; const days = Math.max(0, Math.min(3650, Number(b.days) || 60));
@@ -21,3 +22,4 @@ export async function DELETE(req: Request) {
   }
   return NextResponse.json({ deleted, skipped });
 }
+export const DELETE = mon(_DELETE);

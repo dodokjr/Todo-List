@@ -5,7 +5,7 @@ import { everyVisible } from '@/lib/visible';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FiPlus, FiTrash2, FiCopy, FiCheck, FiEdit2, FiSearch, FiX,
-  FiColumns, FiBarChart2, FiCalendar, FiPieChart,
+  FiColumns, FiBarChart2, FiCalendar, FiPieChart, FiTarget, FiRepeat, FiGitMerge,
   FiMessageSquare, FiLayers, FiActivity, FiAlertCircle, FiSun, FiCheckCircle,
   FiChevronLeft, FiChevronRight, FiGlobe, FiLock, FiRefreshCw, FiUser, FiUsers, FiZap, FiShare2, FiTag } from 'react-icons/fi';
 import DateField from './DateField';
@@ -18,6 +18,10 @@ import Calendar from './Calendar';
 import Report from './Report';
 import Chat, { CHAT_EVENT } from './Chat';
 import Workload from './Workload';
+import Goals from './Goals';
+import Habits from './Habits';
+import Dependencies from './Dependencies';
+import Agenda from './Agenda';
 import FocusMode from './FocusMode';
 import AiPlanner from './AiPlanner';
 import DataTools from './DataTools';
@@ -34,11 +38,16 @@ const VIEWS = [
   ['board', 'Papan', FiColumns],
   ['timeline', 'Timeline', FiBarChart2],
   ['calendar', 'Kalender', FiCalendar],
+  ['goals', 'Target', FiTarget], // Goals Tracker: target yang ingin dicapai
+  ['habits', 'Kebiasaan', FiRepeat], // Habit Tracker: kebiasaan hari ini
+  ['workload', 'Beban', FiUsers], // Team Workload: distribusi pekerjaan
+  ['deps', 'Urutan', FiGitMerge], // Task Dependency: urutan pekerjaan
+  ['agenda', 'Agenda', FiZap], // Smart Scheduling: agenda terdekat
   ['report', 'Laporan', FiPieChart],
-  ['workload', 'Beban', FiUsers], // khusus grup tim
   ['chat', 'Chat', FiMessageSquare], // khusus grup tim
 ] as const;
-const teamOnly = (k: string) => k === 'chat' || k === 'workload';
+const VIEW_TITLE: Record<string, string> = { goals: 'Goals Tracker', habits: 'Habit Tracker', workload: 'Team Workload', deps: 'Task Dependency', agenda: 'Smart Scheduling' };
+const teamOnly = (k: string) => k === 'chat';
 
 // Penanda warna per kolom (urutan mengikuti COLS)
 const DOTS = ['bg-ink/30', 'bg-accent', 'bg-moss'];
@@ -496,15 +505,15 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
       {/* Tampilan + pencarian + filter */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex w-full rounded-xl bg-ink/5 p-1 sm:w-auto">
+          <div className="flex w-full max-w-full overflow-x-auto rounded-xl bg-ink/5 p-1 sm:w-auto">
             {VIEWS.filter(([k]) => !teamOnly(k) || team).map(([k, l, Ic]) => (
               <button
                 key={k}
                 onClick={() => setView(k)}
                 aria-pressed={view === k}
-                aria-label={l}
-                title={l}
-                className={`group flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-all duration-200 active:scale-95 sm:flex-none sm:py-1.5 ${view === k ? 'bg-moss text-white shadow-sm' : 'text-ink/70 hover:text-ink'}`}
+                aria-label={VIEW_TITLE[k] || l}
+                title={VIEW_TITLE[k] || l}
+                className={`group flex min-w-[2.6rem] shrink-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-all duration-200 active:scale-95 sm:flex-none sm:py-1.5 ${view === k ? 'bg-moss text-white shadow-sm' : 'text-ink/70 hover:text-ink'}`}
               >
                 <Ic size={16} className="transition-transform duration-200 group-hover:scale-110" /><span className="hidden sm:inline">{l}</span>
                 {k === 'chat' && unread > 0 && view !== 'chat' && <span className="a-pop grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">{unread > 9 ? '9+' : unread}</span>}
@@ -586,7 +595,11 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
       <div key={view} className="a-rise">
         {view === 'timeline' && <Timeline tasks={vis} />}
         {view === 'calendar' && <Calendar tasks={vis} />}
-        {view === 'workload' && team && <Workload tasks={tasks} ms={ms} events={evs} today={today} me={me} onPick={(id) => { setWho(id); setView('board'); }} />}
+        {view === 'goals' && <Goals wid={ws.id} me={me} isAdmin={isAdmin} evs={evs} tasks={tasks} today={today} nameOf={nameOf} onChange={loadLog} />}
+        {view === 'habits' && <Habits wid={ws.id} me={me} evs={evs} onChange={loadLog} />}
+        {view === 'workload' && <Workload tasks={tasks} ms={team ? ms : [{ userId: me, name: 'Saya', email: '', role: 'admin' }]} events={evs} today={today} me={me} onPick={(id) => { setWho(id); setView('board'); }} />}
+        {view === 'deps' && <Dependencies wid={ws.id} tasks={tasks} evs={evs} today={today} onChange={loadLog} onOpen={(t) => { setQ(t.title); setView('board'); }} />}
+        {view === 'agenda' && <Agenda tasks={tasks} evs={evs} me={me} team={team} today={today} onOpen={(t) => { setQ(t.title); setView('board'); }} />}
         {view === 'chat' && team && <Chat wid={ws.id} me={me} isAdmin={isAdmin} ms={ms} />}
         {view === 'report' && <Report events={evs} tasks={tasks} nameOf={nameOf} />}
         {view === 'board' && (

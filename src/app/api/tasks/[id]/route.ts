@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
 import { getUid } from '@/lib/auth';
@@ -15,7 +16,7 @@ function nextDue(d: string, r: string) {
 }
 async function guard(id: string) { const u = await getUid(); const t = u ? await db.taskById(id) : null; return t && (await db.isMember(t.workspaceId, u!)) ? { t, u: u! } : null; }
 // Semua anggota tim boleh mengubah / menghapus task apa pun
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const g = await guard(params.id); if (!g) return NextResponse.json({ error: 'Dilarang' }, { status: 403 });
   const { t, u } = g; const b = await req.json().catch(() => null); const p: any = {}; const acts: string[] = [];
   if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Data tidak valid' }, { status: 400 }); // sebelumnya body kosong/rusak menyebabkan error 500
@@ -46,7 +47,18 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (p.status === 'done' && t.status !== 'done') await notifyDone({ id: t.id, workspaceId: t.workspaceId, title: p.title || t.title, createdBy: t.createdBy }, u);
   return NextResponse.json({ ok: 1 });
 }
-export async function DELETE(_: Request, { params }: { params: { id: string } }) {
+async function _DELETE(_: Request, { params }: { params: { id: string } }) {
   const g = await guard(params.id); if (!g) return NextResponse.json({ error: 'Dilarang' }, { status: 403 });
-  await db.deleteTask(params.id); emit(g.t.workspaceId, 'tasks'); return NextResponse.json({ ok: 1 });
+  await db.deleteTask(params.id);
+  // Bersihkan relasi dependensi yang menyangkut tugas ini
+  try {
+    for (const e of (await db.listEvents(g.t.workspaceId)).filter((x) => x.type === 'dep')) {
+      if (e.text === params.id) { await db.deleteEvent(e.id); continue; }
+      let a: string[] = []; try { a = JSON.parse(e.data || '[]'); } catch {}
+      if (a.includes(params.id)) { const n = a.filter((x) => x !== params.id); if (n.length) await db.updateEvent(e.id, { data: JSON.stringify(n) }); else await db.deleteEvent(e.id); }
+    }
+  } catch {}
+  emit(g.t.workspaceId, 'tasks'); emit(g.t.workspaceId, 'log'); return NextResponse.json({ ok: 1 });
 }
+export const PATCH = mon(_PATCH);
+export const DELETE = mon(_DELETE);

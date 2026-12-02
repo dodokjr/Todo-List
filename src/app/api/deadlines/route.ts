@@ -1,3 +1,4 @@
+import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 // Hasil disimpan 60 detik di memori agar polling dari beberapa tab tidak membebani database.
 const g = globalThis as any;
 const cache: Map<string, { t: number; to: string; data: unknown[] }> = g.__dl || (g.__dl = new Map());
-export async function GET(req: Request) {
+async function _GET(req: Request) {
   const u = await getUid(); if (!u) return NextResponse.json({ error: 'Belum login' }, { status: 401 });
   const to = new URL(req.url).searchParams.get('to') || '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(to)) return NextResponse.json({ error: 'Parameter "to" tidak valid' }, { status: 400 });
@@ -23,3 +24,4 @@ export async function GET(req: Request) {
   cache.set(u, { t: Date.now(), to, data });
   return NextResponse.json(data);
 }
+export const GET = mon(_GET);

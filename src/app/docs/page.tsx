@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { FiArrowLeft } from 'react-icons/fi';
+import { FiArrowLeft, FiMessageCircle } from 'react-icons/fi';
 import { getUid } from '@/lib/auth';
 import Logo from '@/components/Logo';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -71,6 +71,16 @@ export default async function Docs() {
           </p>
           {meta && meta.t === 'p' && <p className="mt-2 text-sm text-ink/50">{meta.text}</p>}
           <div className="mt-10"><DocsContent blocks={body} /></div>
+          <aside className="mt-16 rounded-2xl border border-ink/10 bg-card p-6">
+            <h2 className="font-display text-xl font-semibold">Masih ada yang bingung?</h2>
+            <p className="mt-1.5 max-w-[56ch] text-sm leading-relaxed text-ink/65">Tanya, laporkan bug, atau beri saran langsung ke developer lewat chat. Kontak Developer sudah ada di daftar chat-mu.</p>
+            <Link
+              href={uid ? '/dashboard/chat?c=dev' : `/login?next=${encodeURIComponent('/dashboard/chat?c=dev')}`}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-medium text-paper transition hover:bg-moss focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-moss/30"
+            >
+              <FiMessageCircle />Hubungi developer
+            </Link>
+          </aside>
         </article>
       </main>
     </div>

@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import PresenceBeacon from './PresenceBeacon';
 import NotifyCenter from './NotifyCenter';
+import ChatPill from './ChatPill';
 
 const AUTH_PAGE = /^\/(login|register|forgot-password|reset-password)(\/|$)/;
 
 // Dipasang di root layout, jadi aktif di SEMUA halaman (landing, panduan, dashboard, dll) selama sudah login:
 //  - PresenceBeacon: koneksi SSE terbuka = status online di mata teman & anggota tim
 //  - NotifyCenter: alert chat real-time (nama pengirim + isi pesan), suara, notifikasi sistem, angka di judul tab
+//  - ChatPill: penanda pesan belum dibaca yang tetap menempel di semua halaman sampai percakapannya dibuka
 // Layout root tidak dirender ulang saat pindah halaman, jadi status login dicek ulang ke /api/me
 // ketika belum login (mis. baru selesai login) atau saat berada di halaman login/daftar (mis. baru logout).
 export default function GlobalRealtime({ initialUid }: { initialUid: string | null }) {
@@ -26,5 +28,5 @@ export default function GlobalRealtime({ initialUid }: { initialUid: string | nu
   }, [pathname, uid]);
 
   if (!uid || pathname.startsWith('/developer')) return null;
-  return (<><PresenceBeacon /><NotifyCenter uid={uid} /></>);
+  return (<><PresenceBeacon /><NotifyCenter uid={uid} /><ChatPill uid={uid} /></>);
 }
