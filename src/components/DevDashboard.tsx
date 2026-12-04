@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { FiActivity, FiBell, FiCopy, FiFolder, FiLogOut, FiRefreshCw, FiSearch, FiSend, FiTrash2, FiUsers, FiAlertTriangle, FiX, FiPackage, FiPlus, FiMessageCircle, FiServer } from 'react-icons/fi';
+import { FiActivity, FiBell, FiCopy, FiFolder, FiLogOut, FiRefreshCw, FiSearch, FiSend, FiTrash2, FiUsers, FiAlertTriangle, FiX, FiPackage, FiPlus, FiMessageCircle, FiServer, FiCpu, FiShield } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
 import { ago } from '@/lib/ago';
 import { unusedReasons, type FolderRow } from '@/lib/folders';
@@ -11,15 +11,17 @@ import { Dot } from './Presence';
 import ReleaseCard from './ReleaseCard';
 import DevInbox from './DevInbox';
 import DevSystem from './DevSystem';
+import DevAi from './DevAi';
+import DevMonitor from './DevMonitor';
 import { CHANGE_META, CHANGE_TYPES, bumpVersion, formatChanges, type Change, type UpdateRow } from '@/lib/releases';
 import { everyVisible } from '@/lib/visible';
 
 type Data = { users: UserRow[]; folders: FolderRow[]; alerts: Alert[]; totals: { users: number; online: number; folders: number; tasks: number; messages: number } };
-type Tab = 'ringkas' | 'inbox' | 'user' | 'folder' | 'alert' | 'update' | 'sistem';
+type Tab = 'ringkas' | 'inbox' | 'user' | 'folder' | 'alert' | 'update' | 'ai' | 'monitor' | 'sistem';
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'ringkas', label: 'Ringkasan', icon: <FiActivity /> }, { id: 'inbox', label: 'Inbox', icon: <FiMessageCircle /> }, { id: 'user', label: 'Pengguna', icon: <FiUsers /> },
   { id: 'folder', label: 'Folder', icon: <FiFolder /> }, { id: 'alert', label: 'Alert', icon: <FiBell /> },
-  { id: 'update', label: 'Update', icon: <FiPackage /> }, { id: 'sistem', label: 'Sistem', icon: <FiServer /> },
+  { id: 'update', label: 'Update', icon: <FiPackage /> }, { id: 'ai', label: 'Token AI', icon: <FiCpu /> }, { id: 'monitor', label: 'Monitor', icon: <FiShield /> }, { id: 'sistem', label: 'Sistem', icon: <FiServer /> },
 ];
 const KIND: Record<string, { emoji: string; label: string }> = { birthday: { emoji: '🎂', label: 'Ulang tahun' }, sleep: { emoji: '🌙', label: 'Pengingat tidur' }, info: { emoji: '📢', label: 'Info' } };
 
@@ -55,7 +57,7 @@ export default function DevDashboard() {
         ))}
       </nav>
 
-      {tab === 'inbox' ? <div key="inbox" className="a-rise"><DevInbox /></div> : tab === 'sistem' ? <div key="sistem" className="a-rise"><DevSystem /></div> : !d ? <p className="py-20 text-center text-sm text-ink/50">Memuat data…</p> : (
+      {tab === 'monitor' ? <div key="monitor" className="a-rise"><DevMonitor /></div> : tab === 'ai' ? <div key="ai" className="a-rise"><DevAi /></div> : tab === 'inbox' ? <div key="inbox" className="a-rise"><DevInbox /></div> : tab === 'sistem' ? <div key="sistem" className="a-rise"><DevSystem /></div> : !d ? <p className="py-20 text-center text-sm text-ink/50">Memuat data…</p> : (
         <div key={tab} className="a-rise">
           {tab === 'ringkas' && <Summary d={d} go={setTab} />}
           {tab === 'user' && <Users d={d} reload={load} />}

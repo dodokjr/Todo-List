@@ -1,5 +1,5 @@
 import { mon } from '@/lib/monitor';
-import { getUid } from '@/lib/auth';
+import { getSession, sessionValid } from '@/lib/auth';
 import { connect, disconnect, touch } from '@/lib/presence';
 import { on } from '@/lib/bus';
 export const dynamic = 'force-dynamic';
@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 // 'X-Accel-Buffering: no' mencegah nginx/proxy menahan event (tanpa ini pesan chat bisa tertunda sampai buffer penuh).
 // 'retry: 2000' membuat browser menyambung ulang dalam 2 detik, bukan ~3 detik bawaan.
 async function _GET(req: Request) {
-  const u = await getUid(); if (!u) return new Response('Belum login', { status: 401 });
+  const s = await getSession().catch(() => null); const u = s?.uid; if (!s || !u) return new Response('Belum login', { status: 401 });
   const enc = new TextEncoder(); let end = () => {};
   const stream = new ReadableStream({
     start(c) {
@@ -19,7 +19,10 @@ async function _GET(req: Request) {
       connect(u); send('ready');
       // Kotak masuk pribadi: pesan chat, permintaan teman, tugas, dan alert dari developer ('u:<id>' di lib/bus)
       off = on('u:' + u, send);
-      hb = setInterval(() => { send('ping'); if (!done) touch(u); }, 25000);
+      hb = setInterval(async () => {
+        if (!(await sessionValid(u, s.v).catch(() => true))) return end();
+        send('ping'); if (!done) touch(u);
+      }, 25000);
       req.signal.addEventListener('abort', end);
     },
     cancel() { end(); },

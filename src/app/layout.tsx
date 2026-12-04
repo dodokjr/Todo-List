@@ -5,6 +5,7 @@ import OfflineNotice from '@/components/OfflineNotice';
 import Toaster from '@/components/Toaster';
 import GlobalRealtime from '@/components/GlobalRealtime';
 import MusicLoader from '@/components/MusicLoader';
+import ErrorReporter from '@/components/ErrorReporter';
 import { getUid } from '@/lib/auth';
 
 const sans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-sans' });
@@ -47,6 +48,7 @@ export default async function Root({ children }: { children: React.ReactNode }) 
         {children}
         <OfflineNotice />
         <Toaster />
+        {uid && <ErrorReporter />}
         {/* Status online + alert chat real-time di semua halaman selama sudah login */}
         <GlobalRealtime initialUid={uid} />
         {/* Pemutar musik: ada di root layout supaya lagu tidak berhenti saat pindah halaman. Hanya tampil jika sudah login */}

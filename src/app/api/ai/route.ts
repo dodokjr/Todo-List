@@ -27,7 +27,7 @@ async function _POST(req: Request) {
       if (!(await db.isMember(String(b.wid), u))) return err('Dilarang', 403);
       const out = await gemini(`Hari ini ${today}. Pecah tujuan berikut menjadi 4 sampai 10 tugas konkret yang berurutan secara logis.
 <data>${goal}</data>
-Balas HANYA JSON: {"tasks":[{"title":"maks 80 karakter","priority":"low|med|high","dueOffsetDays":angka hari dari hari ini (0-90),"labels":["maks 2 label pendek"],"checklist":["maks 5 langkah kecil"]}]}`, { json: true, system: SYS, temperature: 0.5, maxTokens: 3000 });
+Balas HANYA JSON: {"tasks":[{"title":"maks 80 karakter","priority":"low|med|high","dueOffsetDays":angka hari dari hari ini (0-90),"labels":["maks 2 label pendek"],"checklist":["maks 5 langkah kecil"]}]}`, { json: true, system: SYS, temperature: 0.5, maxTokens: 3000, feature: 'plan', user: u });
       const d = parseJson<{ tasks?: any[] }>(out); const list = Array.isArray(d?.tasks) ? d!.tasks! : [];
       const tasks = list.slice(0, 12).map((x) => ({
         title: String(x?.title || '').trim().slice(0, 120), priority: ['low', 'med', 'high'].includes(x?.priority) ? x.priority : 'med',
@@ -46,7 +46,7 @@ Balas HANYA JSON: {"tasks":[{"title":"maks 80 karakter","priority":"low|med|high
       const text = await gemini(`Ringkas diskusi chat tim berikut. Format: "Ringkasan" (2-3 kalimat), "Keputusan" (poin), "Tindak lanjut" (poin, sebutkan nama penanggung jawab bila ada). Lewati bagian yang kosong. Tanpa markdown tebal/heading, pakai tanda "-" untuk poin.
 <data>
 ${log}
-</data>`, { system: SYS, temperature: 0.3, maxTokens: 1200 });
+</data>`, { system: SYS, temperature: 0.3, maxTokens: 1200, feature: 'summarize', user: u });
       return NextResponse.json({ text });
     }
     if (b.action === 'focus') {
@@ -57,7 +57,7 @@ ${log}
 <data>
 ${rows}
 </data>
-Balas HANYA JSON: {"picks":[{"id":"id persis dari daftar","reason":"alasan maks 100 karakter"}],"tip":"satu saran singkat untuk hari ini, maks 140 karakter"}`, { json: true, system: SYS, temperature: 0.3, maxTokens: 800 });
+Balas HANYA JSON: {"picks":[{"id":"id persis dari daftar","reason":"alasan maks 100 karakter"}],"tip":"satu saran singkat untuk hari ini, maks 140 karakter"}`, { json: true, system: SYS, temperature: 0.3, maxTokens: 800, feature: 'focus', user: u });
       const d = parseJson<{ picks?: any[]; tip?: string }>(out); const byId = new Map(open.map(({ t, w }) => [t.id, { t, w }]));
       const picks = (Array.isArray(d?.picks) ? d!.picks! : []).filter((p) => byId.has(String(p?.id))).slice(0, 3)
         .map((p) => { const { t, w } = byId.get(String(p.id))!; return { id: t.id, title: t.title, wid: w.id, ws: w.name, due: t.due, reason: String(p.reason || '').slice(0, 140) }; });
@@ -84,7 +84,7 @@ ${ws.map((w) => `${w.id} | ${w.name.replace(/\|/g, '/')} | ${w.type}`).join('\n'
 Tugas aktif milik pengguna (judul | prioritas | tenggat | status | folder):
 ${open.map(({ t, w }) => `${t.title.replace(/\|/g, '/')} | ${t.priority} | ${t.due || '-'} | ${t.status} | ${w.name}`).join('\n') || '(belum ada)'}`;
       const out = await gemini(last.text, {
-        json: true, temperature: 0.6, maxTokens: 1800, history: raw as Turn[],
+        json: true, temperature: 0.6, maxTokens: 1800, history: raw as Turn[], feature: 'chat', user: u,
         system: `${SYS}\nKamu ngobrol langsung dengan pengguna: jawab natural, ramah, dan singkat (maksimal sekitar 150 kata kecuali diminta rinci). Gunakan tanda "-" untuk daftar, tanpa markdown tebal atau heading. Gunakan konteks di bawah untuk menjawab soal tugas mereka; jangan mengarang tugas yang tidak ada. Bila pengguna meminta dibuatkan/ditambahkan tugas atau rencana, isi "tasks" (maks 8) agar bisa ditambahkan dengan satu klik; selain itu "tasks" kosong.
 Balas HANYA JSON: {"reply":"teks jawaban","tasks":[{"title":"maks 80 karakter","priority":"low|med|high","dueOffsetDays":angka 0-90,"folderId":"id folder dari daftar atau kosong"}]}
 <data>

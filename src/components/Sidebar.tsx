@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
+import { logoutAll } from '@/lib/logout';
+import { toast } from '@/lib/toast';
 import ThemeToggle from './ThemeToggle';
 import { FiUser, FiUsers, FiPlus, FiLogOut, FiLogIn, FiSidebar } from 'react-icons/fi';
 
@@ -65,7 +67,7 @@ export default function Sidebar({ name, list }: { name: string; list: W[] }) {
     if (!code.trim()) return setErr('Isi ID tim dulu.');
     go({ code: code.trim() }, setCode);
   };
-  async function out() { await fetch('/api/auth/logout', { method: 'POST' }); r.push('/login'); r.refresh(); }
+  async function out() { if (!(await logoutAll())) toast.error('Gagal keluar. Coba lagi.'); }
 
   const submit = `grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-moss text-white shadow-md shadow-moss/20 transition hover:brightness-110 active:scale-95 disabled:opacity-60 ${ring}`;
 

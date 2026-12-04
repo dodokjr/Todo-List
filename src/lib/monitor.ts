@@ -1,6 +1,8 @@
 // Monitoring ringan di memori server: trafik/API, operasi database, kuota Firestore (perkiraan), dan status failover.
 // Catatan: data hidup di memori tiap instance server. Bila dijalankan serverless / banyak instance, angka mewakili instance yang sedang melayani dashboard
 // dan akan reset saat server restart. Cocok untuk memantau tren; bukan pengganti billing/usage resmi Google Cloud.
+import { addLog } from './logs';
+
 const g = globalThis as any;
 export type Driver = 'firestore' | 'sheets';
 type Kind = 'r' | 'w' | 'd';
@@ -63,7 +65,19 @@ export function mon<F extends (...a: any[]) => any>(fn: F): F {
   return (async (...a: any[]) => {
     const t = Date.now(); let st = 500; let path = 'unknown'; let method = 'GET';
     try { const u = new URL(a[0]?.url); path = u.pathname; method = a[0]?.method || 'GET'; } catch {}
-    try { const r = await fn(...a); st = r?.status ?? 200; return r; }
-    finally { recordReq(path, method, st, Date.now() - t); }
+    const where = () => `${method} ${routeKey(path)}`;
+    try {
+      const r = await fn(...a); st = r?.status ?? 200;
+      if (st >= 500) addLog('error', where(), `Respons ${st}`);
+      else if (st === 429) addLog('warning', where(), 'Batas percobaan tercapai (429)');
+      return r;
+    } catch (e: any) {
+      addLog('error', where(), String(e?.message || e), String(e?.stack || ''));
+      throw e;
+    } finally {
+      const ms = Date.now() - t;
+      if (ms > 5000) addLog('warning', where(), 'Permintaan lambat (lebih dari 5 detik)', `Terakhir ${ms} ms`);
+      recordReq(path, method, st, ms);
+    }
   }) as unknown as F;
 }

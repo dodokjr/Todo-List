@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import PresenceBeacon from './PresenceBeacon';
 import NotifyCenter from './NotifyCenter';
 import ChatPill from './ChatPill';
+import { watchSession } from '@/lib/logout';
 
 const AUTH_PAGE = /^\/(login|register|forgot-password|reset-password)(\/|$)/;
 
@@ -26,6 +27,9 @@ export default function GlobalRealtime({ initialUid }: { initialUid: string | nu
     fetch('/api/me', { cache: 'no-store' }).then((r) => r.json()).then((d) => { if (!off) setUid(d?.uid || null); }).catch(() => {});
     return () => { off = true; };
   }, [pathname, uid]);
+
+  // keluar otomatis bila akun ini logout dari tab atau perangkat lain
+  useEffect(() => (uid ? watchSession() : undefined), [uid]);
 
   if (!uid || pathname.startsWith('/developer')) return null;
   return (<><PresenceBeacon /><NotifyCenter uid={uid} /><ChatPill uid={uid} /></>);

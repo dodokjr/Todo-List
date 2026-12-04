@@ -4,10 +4,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useFormState, useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { toast } from '@/lib/toast';
-import { useRouter } from 'next/navigation';
+import { logoutAll } from '@/lib/logout';
 import { FiCheck, FiAlertCircle, FiSun, FiMoon, FiMonitor, FiLogOut, FiUsers, FiUser, FiArrowUpRight, FiCommand } from 'react-icons/fi';
 import { updateProfile, type ProfileState } from '@/app/dashboard/pengaturan/actions';
-import { LOGOUT_URL, AVATARS, AVATAR_KEY } from '@/lib/ui';
+import { AVATARS, AVATAR_KEY } from '@/lib/ui';
 import { applyTheme, getMode } from '@/lib/theme';
 import NotifySettings from './NotifySettings';
 
@@ -110,7 +110,6 @@ function FormFooter({ dirty, state }: { dirty: boolean; state: ProfileState }) {
 }
 
 export default function ProfileSettings({ name, email, workspaces }: { name: string; email?: string; workspaces: Ws[] }) {
-  const router = useRouter();
   const [state, action] = useFormState<ProfileState, FormData>(updateProfile, { ok: false, message: '' });
   useEffect(() => {
     if (state.message) (state.ok ? toast.success : toast.error)(state.message);
@@ -150,7 +149,7 @@ export default function ProfileSettings({ name, email, workspaces }: { name: str
 
   const logout = () => {
     setStage('leaving');
-    fetch(LOGOUT_URL, { method: 'POST' }).finally(() => router.push('/login'));
+    logoutAll().then((ok) => { if (!ok) { setStage('idle'); toast.error('Gagal keluar. Coba lagi.'); } });
   };
 
   const stats: [string, number][] = [

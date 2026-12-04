@@ -31,7 +31,7 @@ async function _GET(req: Request) {
       const hrs = `${Math.floor(focusSec / 3600)} jam ${Math.floor((focusSec % 3600) / 60)} menit`;
       let note = '';
       if (aiEnabled()) {
-        try { note = await gemini(`Tulis 1-2 kalimat singkat, hangat, dan memotivasi dalam bahasa Indonesia untuk ${u.name.split(/\s+/)[0]} berdasarkan ringkasan produktivitas mingguan: ${week} tugas selesai, ${hrs} fokus, ${late} tugas terlambat, ${soon} tugas jatuh tempo minggu ini, streak ${st.current} hari. Jangan memakai markdown, jangan menyebut angka yang tidak ada.`, { temperature: 0.8, maxTokens: 200 }); } catch {}
+        try { note = await gemini(`Tulis 1-2 kalimat singkat, hangat, dan memotivasi dalam bahasa Indonesia untuk ${u.name.split(/\s+/)[0]} berdasarkan ringkasan produktivitas mingguan: ${week} tugas selesai, ${hrs} fokus, ${late} tugas terlambat, ${soon} tugas jatuh tempo minggu ini, streak ${st.current} hari. Jangan memakai markdown, jangan menyebut angka yang tidak ada.`, { temperature: 0.8, maxTokens: 200, feature: 'weekly', user: u.id }); } catch {}
       }
       const body = `Halo ${u.name},\n\nRingkasan 7 hari terakhir di TodoFlow:\n- Tugas selesai: ${week}\n- Waktu fokus tercatat: ${hrs}\n- Tugas terlambat: ${late}\n- Jatuh tempo minggu ini: ${soon}\n- Streak saat ini: ${st.current} hari (terbaik ${st.best})\n${note ? `\n${note}\n` : ''}\nBuka: ${process.env.APP_URL || 'http://localhost:3000'}/dashboard/hari-ini`;
       if (dry) { sent++; continue; }

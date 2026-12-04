@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { FiHome, FiSearch, FiLogOut, FiUser, FiUsers, FiSettings, FiMoon, FiSun, FiGrid, FiMessageCircle, FiBell, FiCheckSquare, FiTrendingUp } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
+import { logoutAll } from '@/lib/logout';
 import { toggleTheme } from '@/lib/theme';
 import CommandPalette, { type Cmd } from './CommandPalette';
 import { INBOX_EVENT } from './PresenceBeacon';
@@ -128,11 +129,8 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
 
   const logout = useCallback(() => {
     setLeaving(true);
-    fetch(LOGOUT_URL, { method: 'POST' })
-      .then((r) => (r.ok ? toast.success('Kamu telah keluar.') : toast.error('Gagal keluar. Coba lagi.')))
-      .catch(() => toast.error('Gagal keluar. Coba lagi.'))
-      .finally(() => router.push('/login'));
-  }, [router]);
+    logoutAll().then((ok) => { if (!ok) { setLeaving(false); toast.error('Gagal keluar. Coba lagi.'); } });
+  }, []);
 
   // Menu akun: tutup saat klik di luar atau Esc; panah atas/bawah memindah fokus
   useEffect(() => {

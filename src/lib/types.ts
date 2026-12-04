@@ -1,4 +1,4 @@
-export type User = { id: string; name: string; email: string; passwordHash: string; resetToken?: string | null; resetExp?: number | string | null; lastSeen?: string }; // lastSeen: ISO waktu terakhir online (ditulis saat offline)
+export type User = { id: string; name: string; email: string; passwordHash: string; resetToken?: string | null; resetExp?: number | string | null; lastSeen?: string; sessionVer?: number | string }; // lastSeen: ISO waktu terakhir online (ditulis saat offline)
 export type Workspace = { id: string; code: string; name: string; type: 'personal' | 'team' | string; ownerId: string; visibility?: 'public' | 'private' | string; description?: string };
 export type Role = 'admin' | 'member';
 export type Member = { workspaceId: string; userId: string; role: Role | string };
