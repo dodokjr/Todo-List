@@ -1,14 +1,13 @@
 import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { createHash } from 'crypto';
+import { createHash, randomInt, timingSafeEqual } from 'crypto';
 import bcrypt from 'bcryptjs';
-import { nanoid, customAlphabet } from 'nanoid';
-const tok = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 8);
+import { nanoid } from 'nanoid';
 import { db } from '@/lib/db';
 import { setSession, getUid, revokeSessions } from '@/lib/auth';
 import { mkWs } from '@/lib/ws';
-import { sendReset } from '@/lib/mail';
+import { sendResetOtp, OTP_TTL_MIN } from '@/lib/mail';
 import { limited } from '@/lib/limit';
 import { captchaError } from '@/lib/captcha';
 import { checkDev, setDevSession, DEV_COOKIE } from '@/lib/dev';
@@ -16,6 +15,9 @@ const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 // Dipakai saat email tidak terdaftar, supaya lama responsnya sama dengan password salah
 const DUMMY_HASH = bcrypt.hashSync('bukan-password-siapa-pun', 12);
+// OTP 6 digit: disimpan sebagai hash (diikat ke email) + jumlah percobaan salah, "hash:percobaan"
+const OTP_MAX_TRIES = 5;
+const otpHash = (email: string, otp: string) => sha(`${email}:${otp}`);
 const TOO_MANY = 'Terlalu banyak percobaan, coba lagi 15 menit lagi';
 
 // Minimal 8 karakter, ada huruf dan angka. bcrypt hanya membaca 72 byte pertama.
@@ -74,19 +76,27 @@ async function _POST(req: Request, { params }: { params: { action: string } }) {
       await setSession(u.id); return NextResponse.json({ ok: 1 });
     }
     case 'forgot': {
-      const u = await db.userByEmail(email); let dev: string | undefined;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err('Format email tidak valid');
+      const u = await db.userByEmail(email);
       if (u) {
-        const token = tok(); await db.updateUser(u.id, { resetToken: sha(token), resetExp: Date.now() + 900000 });
-        const link = `${process.env.APP_URL || 'http://localhost:3000'}/reset-password?email=${encodeURIComponent(email)}&token=${token}`;
+        const otp = String(randomInt(0, 1000000)).padStart(6, '0');
+        await db.updateUser(u.id, { resetToken: `${otpHash(email, otp)}:0`, resetExp: Date.now() + OTP_TTL_MIN * 60000 });
         // gagal kirim email tidak boleh membocorkan bahwa email ini terdaftar
-        const sent = await sendReset(email, link, token).catch((e) => { console.error('[mail]', e); return false; });
-        if (!sent && process.env.NODE_ENV === 'development') dev = token;
+        await sendResetOtp(email, otp).catch((e) => { console.error('[mail]', e); return false; });
       }
-      return NextResponse.json({ ok: 1, dev });
+      return NextResponse.json({ ok: 1 });
     }
     case 'reset': {
-      const t = String(b.token || '').trim().toUpperCase(); const u = await db.userByEmail(email);
-      if (!u || !t || u.resetToken !== sha(t) || Number(u.resetExp) < Date.now()) return err('Token salah atau sudah kedaluwarsa (berlaku 15 menit)');
+      const otp = String(b.token || '').replace(/\s/g, ''); const u = await db.userByEmail(email);
+      const BAD = `Kode OTP salah atau sudah kedaluwarsa (berlaku ${OTP_TTL_MIN} menit)`;
+      const [hash = '', tries = '0'] = String(u?.resetToken || '').split(':');
+      if (!u || !hash || Number(u.resetExp) < Date.now() || Number(tries) >= OTP_MAX_TRIES) return err(BAD);
+      const a = Buffer.from(otpHash(email, otp)); const h = Buffer.from(hash);
+      if (!/^\d{6}$/.test(otp) || a.length !== h.length || !timingSafeEqual(a, h)) {
+        const n = Number(tries) + 1; // hitung percobaan salah; setelah 5x kode hangus dan harus minta ulang
+        await db.updateUser(u.id, n >= OTP_MAX_TRIES ? { resetToken: '', resetExp: 0 } : { resetToken: `${hash}:${n}` });
+        return err(n >= OTP_MAX_TRIES ? 'Terlalu banyak kode salah. Minta kode OTP baru.' : BAD);
+      }
       const weak = weakPassword(pw); if (weak) return err(weak);
       await db.updateUser(u.id, { passwordHash: await bcrypt.hash(pw, 12), resetToken: '', resetExp: 0 });
       await revokeSessions(u.id); // ganti password = semua sesi lama gugur

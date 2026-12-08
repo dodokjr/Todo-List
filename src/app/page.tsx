@@ -10,6 +10,7 @@ import Logo from '@/components/Logo';
 import ThemeToggle from '@/components/ThemeToggle';
 import { Reveal, LiveBoard } from '@/components/LandingClient';
 import { Spotlight, LiveTimer } from '@/components/LandingFx';
+import ViewCounter from '@/components/ViewCounter';
 
 export const dynamic = 'force-dynamic';
 
@@ -430,6 +431,7 @@ export default async function Landing() {
         <div className="border-t border-ink/10 px-4 py-5 text-center text-sm text-ink/60">
           Copyright © {year}{' '}
           <a href="https://mfikria.vercel.app" target="_blank" rel="noopener noreferrer" className="font-medium text-moss underline-offset-4 hover:underline">mfikria</a>.{' '}Semua hak dilindungi.
+          <div><ViewCounter /></div>
         </div>
       </footer>
     </div>

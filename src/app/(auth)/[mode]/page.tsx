@@ -9,7 +9,7 @@ export default async function Page({ params, searchParams }: { params: { mode: s
   if (!['login', 'register', 'forgot-password', 'reset-password'].includes(params.mode)) notFound();
 
   // Sudah masuk: halaman masuk, daftar, dan lupa password tidak bisa dibuka.
-  // reset-password tetap terbuka karena dibuka dari tautan email.
+  // reset-password tetap terbuka karena pengguna belum masuk saat memasukkan OTP.
   if (params.mode !== 'reset-password') {
     const uid = await getUid();
     // dicek ke database juga: akun yang sudah dihapus tidak boleh terjebak redirect bolak-balik

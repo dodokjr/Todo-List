@@ -16,15 +16,15 @@ type Field = 'name' | 'email' | 'password' | 'token';
 const C: Record<string, { t: string; sub: string; api: string; f: Field[]; btn: string }> = {
   login: { t: 'Masuk', sub: 'Lanjutkan ke papan kerjamu.', api: 'login', f: ['email', 'password'], btn: 'Masuk' },
   register: { t: 'Buat akun', sub: 'Gratis, cukup beberapa detik.', api: 'register', f: ['name', 'email', 'password'], btn: 'Daftar' },
-  'forgot-password': { t: 'Lupa password', sub: 'Masukkan email, kami kirim token untuk reset.', api: 'forgot', f: ['email'], btn: 'Kirim token' },
-  'reset-password': { t: 'Reset password', sub: 'Isi token dari email dan password barumu.', api: 'reset', f: ['email', 'token', 'password'], btn: 'Simpan password baru' },
+  'forgot-password': { t: 'Lupa password', sub: 'Masukkan email, kami kirim kode OTP untuk reset.', api: 'forgot', f: ['email'], btn: 'Kirim kode OTP' },
+  'reset-password': { t: 'Reset password', sub: 'Isi kode OTP dari email dan password barumu.', api: 'reset', f: ['email', 'token', 'password'], btn: 'Simpan password baru' },
 };
 
 const L: Record<Field, { label: string; type: string; icon: React.ElementType; auto: string }> = {
   name: { label: 'Nama', type: 'text', icon: FiUser, auto: 'name' },
   email: { label: 'Email', type: 'email', icon: FiMail, auto: 'email' },
   password: { label: 'Password', type: 'password', icon: FiLock, auto: 'new-password' },
-  token: { label: 'Token dari email', type: 'text', icon: FiKey, auto: 'one-time-code' },
+  token: { label: 'Kode OTP (6 digit)', type: 'text', icon: FiKey, auto: 'one-time-code' },
 };
 
 const FEATURES = [
@@ -62,7 +62,7 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
   const [ok, setOk] = useState(false);
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
-  const [wait, setWait] = useState(0); // jeda kirim ulang token (detik)
+  const [wait, setWait] = useState(0); // jeda kirim ulang OTP (detik)
   const form = useRef<HTMLFormElement>(null);
   const [captcha, setCaptcha] = useState('');
   const [round, setRound] = useState(0); // ganti nilai = captcha di-reset
@@ -107,13 +107,13 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
       resetCaptcha();
       return fail('Tidak bisa terhubung ke server. Coba lagi.');
     }
-    if (!res.ok || c.api === 'forgot') resetCaptcha(); // token hanya sekali pakai
+    if (!res.ok || c.api === 'forgot') resetCaptcha(); // captcha hanya sekali pakai
     if (!res.ok) return fail(d.error || 'Terjadi kesalahan. Coba lagi.');
 
-    toast.success(c.api === 'forgot' ? 'Permintaan diproses. Cek email kamu.' : c.api === 'reset' ? 'Kata sandi diperbarui. Silakan masuk.' : c.api === 'register' ? 'Akun berhasil dibuat. Selamat datang!' : 'Berhasil masuk.');
+    toast.success(c.api === 'forgot' ? 'Permintaan diproses. Cek email kamu untuk kode OTP.' : c.api === 'reset' ? 'Kata sandi diperbarui. Silakan masuk.' : c.api === 'register' ? 'Akun berhasil dibuat. Selamat datang!' : 'Berhasil masuk.');
     if (c.api === 'forgot') {
       setBusy(false); setWait(30);
-      return setMsg(d.dev ? `Mode dev, token kamu: ${d.dev}` : 'Jika email terdaftar, token sudah dikirim. Berlaku 15 menit.');
+      return setMsg('Jika email terdaftar, kode OTP sudah dikirim ke email. Berlaku 10 menit.');
     }
     setOk(true); // tombol tetap terkunci sampai halaman pindah
     // next: tujuan setelah masuk (hanya jalur internal, mis. /join/ABCD1234 dari tautan undangan)
@@ -204,9 +204,12 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
                       minLength={newPw ? 8 : undefined}
                       autoComplete={isPw && mode === 'login' ? 'current-password' : auto}
                       autoCapitalize={f === 'name' ? 'words' : 'none'}
+                      inputMode={f === 'token' ? 'numeric' : undefined}
+                      maxLength={f === 'token' ? 6 : undefined}
+                      pattern={f === 'token' ? '\\d{6}' : undefined}
                       spellCheck={false}
                       onChange={(e) => {
-                        setV({ ...v, [f]: f === 'token' ? e.target.value.trim() : e.target.value });
+                        setV({ ...v, [f]: f === 'token' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value });
                         setErr('');
                       }}
                       onKeyUp={isPw ? (e) => setCaps(e.getModifierState('CapsLock')) : undefined}
@@ -266,7 +269,7 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
             <div role="status" className="auth-in space-y-2 rounded-xl bg-moss/10 px-3.5 py-2.5 text-sm text-moss">
               <p className="flex items-start gap-2 break-all"><FiCheckCircle className="auth-pop mt-0.5 shrink-0" />{msg}</p>
               <Link href={resetHref} className="inline-flex items-center gap-1 font-semibold underline-offset-4 hover:underline">
-                Masukkan token <FiArrowRight />
+                Masukkan kode OTP <FiArrowRight />
               </Link>
             </div>
           )}
@@ -290,7 +293,7 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
           {!isAuth && (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-ink/10 pt-5 text-sm text-ink/70 [&_a]:transition [&_a:hover]:text-ink">
               <Link href="/login">Kembali ke masuk</Link>
-              {mode === 'forgot-password' && <Link href={resetHref}>Sudah punya token?</Link>}
+              {mode === 'forgot-password' && <Link href={resetHref}>Sudah punya kode OTP?</Link>}
             </div>
           )}
         </form>

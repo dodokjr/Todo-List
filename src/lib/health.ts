@@ -65,7 +65,7 @@ export function findIssues(server: Awaited<ReturnType<typeof serverInfo>>, pings
   }
   add('error', (env.JWT_SECRET?.length || 0) < 32, 'JWT_SECRET kosong atau kurang dari 32 karakter');
   add('error', !env.CAPTCHA_SECRET, 'CAPTCHA_SECRET belum diisi');
-  add('warning', !env.SMTP_HOST, 'SMTP_HOST belum diisi: email reset password tidak terkirim');
+  add('warning', !env.SMTP_HOST && !(env.EMAILJS_SERVICE_ID && env.EMAILJS_TEMPLATE_ID && env.EMAILJS_PUBLIC_KEY && env.EMAILJS_PRIVATE_KEY), 'EmailJS (EMAILJS_*) atau SMTP belum diisi: OTP reset password tidak terkirim');
   add('warning', !env.GEMINI_API_KEY, 'GEMINI_API_KEY belum diisi: fitur AI nonaktif');
   add('warning', !env.APP_URL, 'APP_URL belum diisi: tautan di email mengarah ke localhost');
   add('warning', env.DEV_PASSWORD && env.DEV_PASSWORD.length < 12, 'DEV_PASSWORD terlalu pendek (disarankan minimal 12 karakter)');
