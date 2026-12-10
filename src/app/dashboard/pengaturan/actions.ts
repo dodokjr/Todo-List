@@ -1,12 +1,15 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { createHash, randomBytes } from 'crypto';
+import { headers } from 'next/headers';
 import bcrypt from 'bcryptjs';
 import { getUid, revokeSessions, setSession } from '@/lib/auth';
 import { limited } from '@/lib/limit';
 import { weakPassword } from '@/lib/password';
 import { checkDev } from '@/lib/dev';
 import { db } from '@/lib/db';
+import { sendEmailVerification, EMAIL_LINK_TTL_MIN } from '@/lib/mail';
 
 export type ProfileState = { ok: boolean; message: string };
 
@@ -45,6 +48,15 @@ async function renewSession(uid: string) {
   await setSession(uid);
 }
 
+// Alamat dasar untuk tautan di email: APP_URL bila diisi, kalau tidak dari header permintaan
+function baseUrl() {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  const h = headers(); const host = h.get('x-forwarded-host') || h.get('host') || 'localhost:3000';
+  return `${h.get('x-forwarded-proto') || (host.startsWith('localhost') ? 'http' : 'https')}://${host}`;
+}
+
+// Email BARU belum dipakai: kirim tautan aktivasi ke alamat itu. Email lama tetap berlaku sampai tautan diklik
+// (halaman /verify-email, aksi API "verify-email").
 export async function changeEmail(_prev: ProfileState, formData: FormData): Promise<ProfileState> {
   const email = String(formData.get('email') ?? '').trim().toLowerCase().slice(0, 254);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, message: 'Format email tidak valid.' };
@@ -53,14 +65,34 @@ export async function changeEmail(_prev: ProfileState, formData: FormData): Prom
     if (!user) return { ok: false, message: error! };
     if (email === user.email) return { ok: false, message: 'Itu sudah email kamu sekarang.' };
     if (await db.userByEmail(email) || checkDev(email, String(formData.get('current')))) return { ok: false, message: 'Email tidak bisa dipakai.' };
-    await db.updateUser(user.id, { email, resetToken: '', resetExp: 0 }); // OTP lama ikut hangus
-    await renewSession(user.id);
+    // jangan jadikan fitur ini alat kirim email ke alamat orang lain
+    if (limited(`ganti-email:${email}`, 3)) return { ok: false, message: 'Terlalu banyak permintaan ke email itu, coba lagi 15 menit lagi.' };
+
+    const secret = randomBytes(24).toString('base64url');
+    await db.updateUser(user.id, { pendingEmail: email, emailToken: createHash('sha256').update(secret).digest('hex'), emailExp: Date.now() + EMAIL_LINK_TTL_MIN * 60000 });
+    try {
+      await sendEmailVerification(email, user.name, `${baseUrl()}/verify-email?token=${encodeURIComponent(`${user.id}.${secret}`)}`);
+    } catch (e) {
+      console.error('[ganti-email:kirim]', e);
+      await db.updateUser(user.id, { pendingEmail: '', emailToken: '', emailExp: 0 }).catch(() => {});
+      return { ok: false, message: 'Gagal mengirim email aktivasi. Periksa alamatnya lalu coba lagi.' };
+    }
   } catch (e) {
     console.error('[ganti-email]', e);
     return { ok: false, message: 'Gagal menyimpan. Coba lagi sebentar lagi.' };
   }
-  revalidatePath('/dashboard', 'layout');
-  return { ok: true, message: 'Email diganti. Pakai email baru saat masuk berikutnya.' };
+  revalidatePath('/dashboard/pengaturan');
+  return { ok: true, message: `Tautan aktivasi dikirim ke ${email}. Buka email itu dan klik tautannya dalam ${EMAIL_LINK_TTL_MIN} menit. Sampai aktif, kamu tetap masuk dengan email lama.` };
+}
+
+// Batalkan permintaan ganti email yang belum diaktifkan
+export async function cancelEmailChange(): Promise<ProfileState> {
+  const uid = await getUid();
+  if (!uid) return { ok: false, message: 'Sesi berakhir. Silakan masuk lagi.' };
+  try { await db.updateUser(uid, { pendingEmail: '', emailToken: '', emailExp: 0 }); }
+  catch { return { ok: false, message: 'Gagal membatalkan. Coba lagi sebentar lagi.' }; }
+  revalidatePath('/dashboard/pengaturan');
+  return { ok: true, message: 'Permintaan ganti email dibatalkan.' };
 }
 
 export async function changePassword(_prev: ProfileState, formData: FormData): Promise<ProfileState> {

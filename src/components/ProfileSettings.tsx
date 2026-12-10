@@ -110,7 +110,7 @@ function FormFooter({ dirty, state }: { dirty: boolean; state: ProfileState }) {
   );
 }
 
-export default function ProfileSettings({ name, email, workspaces }: { name: string; email?: string; workspaces: Ws[] }) {
+export default function ProfileSettings({ name, email, pendingEmail, workspaces }: { name: string; email?: string; pendingEmail?: string; workspaces: Ws[] }) {
   const [state, action] = useFormState<ProfileState, FormData>(updateProfile, { ok: false, message: '' });
   useEffect(() => {
     if (state.message) (state.ok ? toast.success : toast.error)(state.message);
@@ -242,8 +242,8 @@ export default function ProfileSettings({ name, email, workspaces }: { name: str
         </form>
       </Section>
 
-      <Section title="Email" desc="Dipakai untuk masuk dan reset password." delay={140}>
-        <AccountForms kind="email" email={email} />
+      <Section title="Email" desc="Dipakai untuk masuk dan reset password. Email baru harus diaktifkan lewat tautan yang dikirim ke alamat itu." delay={140}>
+        <AccountForms kind="email" email={email} pendingEmail={pendingEmail} />
       </Section>
 
       <Section title="Password" desc="Setelah diganti, perangkat lain otomatis keluar." delay={170}>

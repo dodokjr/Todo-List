@@ -17,6 +17,7 @@ export default async function SettingsPage() {
     <ProfileSettings
       name={user.name}
       email={(user as { email?: string }).email}
+      pendingEmail={user.pendingEmail && Number(user.emailExp) > Date.now() ? user.pendingEmail : undefined}
       workspaces={list.map(({ id, name, type }) => ({ id, name, type }))}
     />
   );

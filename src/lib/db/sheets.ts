@@ -2,7 +2,7 @@ import { google } from 'googleapis';
 import type { Store, User, Workspace, Member, Task, Ev, JoinRequest, Message, Contact, DM, Alert, Update } from '../types';
 // Buat 11 tab di Spreadsheet (tab baru: requests, messages, contacts, dms, alerts, updates; kolom baru users: lastSeen) dengan header baris 1 persis seperti di bawah.
 const cols: Record<string, string[]> = {
-  users: ['id', 'name', 'email', 'passwordHash', 'resetToken', 'resetExp', 'lastSeen', 'sessionVer'], // lastSeen & sessionVer: header kolom G dan H di tab users
+  users: ['id', 'name', 'email', 'passwordHash', 'resetToken', 'resetExp', 'lastSeen', 'sessionVer', 'pendingEmail', 'emailToken', 'emailExp'], // lastSeen & sessionVer: header kolom G dan H di tab users; pendingEmail, emailToken, emailExp: tambah 3 header baru di kolom I, J, K
   workspaces: ['id', 'code', 'name', 'type', 'ownerId', 'visibility', 'description', 'settings'], // settings: kolom H; visibility & description: tambah 2 kolom baru di tab workspaces
   members: ['workspaceId', 'userId', 'role'],
   tasks: ['id', 'workspaceId', 'title', 'status', 'priority', 'due', 'createdBy', 'createdAt', 'assignee', 'start', 'checklist', 'timeSec', 'timerStart', 'repeat', 'reminded', 'labels', 'links', 'remind'], // labels, links, remind: tambah 3 header baru di kolom P, Q, R tab tasks

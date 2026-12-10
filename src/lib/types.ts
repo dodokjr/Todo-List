@@ -1,4 +1,4 @@
-export type User = { id: string; name: string; email: string; passwordHash: string; resetToken?: string | null; resetExp?: number | string | null; lastSeen?: string; sessionVer?: number | string }; // lastSeen: ISO waktu terakhir online (ditulis saat offline)
+export type User = { id: string; name: string; email: string; passwordHash: string; resetToken?: string | null; resetExp?: number | string | null; lastSeen?: string; sessionVer?: number | string; pendingEmail?: string; emailToken?: string; emailExp?: number | string | null }; // lastSeen: ISO waktu terakhir online (ditulis saat offline); pendingEmail/emailToken/emailExp: ganti email yang menunggu klik tautan aktivasi (emailToken = hash)
 export type Workspace = { id: string; code: string; name: string; type: 'personal' | 'team' | string; ownerId: string; visibility?: 'public' | 'private' | string; description?: string; settings?: string }; // settings: JSON, lihat lib/wsettings.ts
 export type Role = 'admin' | 'member';
 export type Member = { workspaceId: string; userId: string; role: Role | string };

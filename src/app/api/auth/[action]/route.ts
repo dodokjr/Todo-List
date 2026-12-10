@@ -11,6 +11,7 @@ import { sendResetOtp, OTP_TTL_MIN } from '@/lib/mail';
 import { limited } from '@/lib/limit';
 import { weakPassword } from '@/lib/password';
 import { captchaError } from '@/lib/captcha';
+import { lockedUntil, noteUnknownEmail } from '@/lib/lock';
 import { checkDev, setDevSession, DEV_COOKIE } from '@/lib/dev';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -21,6 +22,7 @@ const dummyHash = () => (dummy ??= bcrypt.hashSync('bukan-password-siapa-pun', 1
 // OTP 6 digit: disimpan sebagai hash (diikat ke email) + jumlah percobaan salah, "hash:percobaan"
 const OTP_MAX_TRIES = 5;
 const otpHash = (email: string, otp: string) => sha(`${email}:${otp}`);
+const lockedRes = (until: number) => NextResponse.json({ error: `Browser ini dikunci sementara. Coba lagi ${Math.max(1, Math.ceil((until - Date.now()) / 60000))} menit lagi.`, lockedUntil: until }, { status: 429 });
 const TOO_MANY = 'Terlalu banyak percobaan, coba lagi 15 menit lagi';
 
 // Tolak permintaan yang dikirim dari situs lain (CSRF)
@@ -39,11 +41,13 @@ async function _POST(req: Request, { params }: { params: { action: string } }) {
   const ip = req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'x';
   if (['login', 'register', 'forgot', 'reset'].includes(params.action)) {
     const a = params.action;
+    const lk = lockedUntil(); if (lk) return lockedRes(lk); // browser ini sedang dikunci
     // batas per IP, lalu batas per email + IP
     if (limited(`${a}:ip:${ip}`, a === 'login' ? 30 : 10) || (email && limited(`${a}:${email}:${ip}`, a === 'forgot' ? 3 : 8))) return err(TOO_MANY, 429);
     const blocked = captchaError(req);
     if (blocked) return blocked;
   }
+  if (params.action === 'verify-email' && limited(`verify-email:ip:${ip}`, 20)) return err(TOO_MANY, 429);
   switch (params.action) {
     case 'logout': {
       let revoked = true;
@@ -75,13 +79,22 @@ async function _POST(req: Request, { params }: { params: { action: string } }) {
     case 'forgot': {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err('Format email tidak valid');
       const u = await db.userByEmail(email);
-      if (u) {
-        const otp = String(randomInt(0, 1000000)).padStart(6, '0');
-        await db.updateUser(u.id, { resetToken: `${otpHash(email, otp)}:0`, resetExp: Date.now() + OTP_TTL_MIN * 60000 });
-        // gagal kirim email tidak boleh membocorkan bahwa email ini terdaftar
-        await sendResetOtp(email, otp).catch((e) => { console.error('[mail]', e); return false; });
+      // Email belum terdaftar: klien memindahkan pengguna ke halaman daftar (tidak ada OTP yang dikirim)
+      if (!u) {
+        // 2 kesempatan pertama: arahkan ke daftar. Setelah itu browser ini dikunci 10 menit (lalu 30 menit)
+        const until = noteUnknownEmail(); if (until) return lockedRes(until);
+        if (limited(`unknown:${ip}`, 6, 1800000)) return err(TOO_MANY, 429); // cadangan bila cookie dihapus
+        return NextResponse.json({ ok: 1, exists: false });
       }
-      return NextResponse.json({ ok: 1 });
+      const otp = String(randomInt(0, 1000000)).padStart(6, '0');
+      await db.updateUser(u.id, { resetToken: `${otpHash(email, otp)}:0`, resetExp: Date.now() + OTP_TTL_MIN * 60000 });
+      try { await sendResetOtp(email, otp); }
+      catch (e) {
+        console.error('[mail]', e);
+        await db.updateUser(u.id, { resetToken: '', resetExp: 0 }).catch(() => {});
+        return err('Gagal mengirim email. Coba lagi sebentar lagi.', 502);
+      }
+      return NextResponse.json({ ok: 1, exists: true });
     }
     case 'reset': {
       const otp = String(b.token || '').replace(/\s/g, ''); const u = await db.userByEmail(email);
@@ -98,6 +111,30 @@ async function _POST(req: Request, { params }: { params: { action: string } }) {
       await db.updateUser(u.id, { passwordHash: await bcrypt.hash(pw, 12), resetToken: '', resetExp: 0 });
       await revokeSessions(u.id); // ganti password = semua sesi lama gugur
       return NextResponse.json({ ok: 1 });
+    }
+    case 'verify-email': {
+      // Token di tautan: "<uid>.<rahasia>"; di database hanya hash rahasia yang disimpan
+      const BAD_LINK = 'Tautan aktivasi tidak valid atau sudah kedaluwarsa. Minta tautan baru dari Pengaturan.';
+      const raw = String(b.token || ''); const dot = raw.indexOf('.');
+      if (dot < 1 || raw.length > 200) return err(BAD_LINK);
+      const uid = raw.slice(0, dot); const secret = raw.slice(dot + 1);
+      const u = await db.userById(uid).catch(() => null);
+      const pending = String(u?.pendingEmail || '');
+      if (!u || !pending || !u.emailToken || Number(u.emailExp) < Date.now()) return err(BAD_LINK);
+      const a = Buffer.from(sha(secret)); const h = Buffer.from(String(u.emailToken));
+      if (a.length !== h.length || !timingSafeEqual(a, h)) return err(BAD_LINK);
+      // Email itu bisa saja sudah dipakai akun lain sejak permintaan dibuat
+      const other = await db.userByEmail(pending);
+      if (other && other.id !== u.id) {
+        await db.updateUser(u.id, { pendingEmail: '', emailToken: '', emailExp: 0 });
+        return err('Email ini sudah dipakai akun lain.');
+      }
+      const sameBrowser = (await getUid().catch(() => null)) === u.id; // dicek SEBELUM sesi dicabut
+      await db.updateUser(u.id, { email: pending, pendingEmail: '', emailToken: '', emailExp: 0, resetToken: '', resetExp: 0 }); // OTP lama ikut hangus
+      await revokeSessions(u.id); // email berubah = semua sesi lama gugur
+      // bila tautan dibuka di browser yang sedang masuk sebagai akun ini, sesi di browser ini diperbarui
+      if (sameBrowser) await setSession(u.id);
+      return NextResponse.json({ ok: 1, email: pending });
     }
   }
   return err('Tidak ditemukan', 404);

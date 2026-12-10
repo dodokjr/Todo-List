@@ -51,7 +51,7 @@ function strength(p: string) {
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const delay = (i: number) => ({ animationDelay: `${i * 70}ms` });
 
-export default function AuthForm({ mode, token, email, next }: { mode: string; token?: string; email?: string; next?: string }) {
+export default function AuthForm({ mode, token, email, next, from }: { mode: string; token?: string; email?: string; next?: string; from?: string }) {
   const c = C[mode];
   const nq = next ? `?next=${encodeURIComponent(next)}` : ''; // tautan silang masuk/daftar tetap membawa tujuan
   const r = useRouter();
@@ -64,12 +64,30 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
   const [caps, setCaps] = useState(false);
   const [wait, setWait] = useState(0); // jeda kirim ulang OTP (detik)
   const form = useRef<HTMLFormElement>(null);
+  // Kunci sementara dari server (terlalu banyak email tidak terdaftar). Disimpan juga di perangkat supaya tetap terkunci setelah halaman dimuat ulang.
+  const [lockUntil, setLockUntil] = useState(0);
+  const [now, setNow] = useState(0);
   const [captcha, setCaptcha] = useState('');
   const [round, setRound] = useState(0); // ganti nilai = captcha di-reset
 
   // fokus otomatis ke kolom pertama yang masih kosong
   const first = c.f.find((f) => !(f === 'email' ? email : f === 'token' ? token : ''));
   const score = strength(v.password || '');
+
+  useEffect(() => {
+    try { const u = Number(localStorage.getItem('tf-lock')); if (u > Date.now()) setLockUntil(u); } catch {}
+  }, []);
+  useEffect(() => {
+    if (!lockUntil) return;
+    setNow(Date.now());
+    const id = setInterval(() => {
+      const t = Date.now(); setNow(t);
+      if (t >= lockUntil) { setLockUntil(0); try { localStorage.removeItem('tf-lock'); } catch {} }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [lockUntil]);
+  const lockLeft = lockUntil > now ? Math.ceil((lockUntil - now) / 1000) : 0;
+  const clock = `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, '0')}`;
 
   useEffect(() => {
     if (!wait) return;
@@ -96,10 +114,11 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (lockLeft) return fail(`Browser ini dikunci sementara. Coba lagi dalam ${clock}.`);
     if (!captcha) return fail('Isi 5 karakter kode captcha dulu.');
     setBusy(true); setErr(''); setMsg('');
     let res: Response;
-    let d: { error?: string; dev?: string };
+    let d: { error?: string; dev?: string; exists?: boolean; lockedUntil?: number };
     try {
       res = await fetch('/api/auth/' + c.api, { method: 'POST', headers: { 'x-captcha': captcha }, body: JSON.stringify(v) });
       d = await res.json();
@@ -108,12 +127,22 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
       return fail('Tidak bisa terhubung ke server. Coba lagi.');
     }
     if (!res.ok || c.api === 'forgot') resetCaptcha(); // captcha hanya sekali pakai
-    if (!res.ok) return fail(d.error || 'Terjadi kesalahan. Coba lagi.');
+    if (!res.ok) {
+      if (d.lockedUntil) { setLockUntil(d.lockedUntil); try { localStorage.setItem('tf-lock', String(d.lockedUntil)); } catch {} }
+      return fail(d.error || 'Terjadi kesalahan. Coba lagi.');
+    }
 
-    toast.success(c.api === 'forgot' ? 'Permintaan diproses. Cek email kamu untuk kode OTP.' : c.api === 'reset' ? 'Kata sandi diperbarui. Silakan masuk.' : c.api === 'register' ? 'Akun berhasil dibuat. Selamat datang!' : 'Berhasil masuk.');
+    // Lupa password dengan email yang belum terdaftar: tidak ada OTP, arahkan ke halaman daftar dengan email terisi
+    if (c.api === 'forgot' && d.exists === false) {
+      toast.warning('Email belum terdaftar. Silakan daftar dulu.');
+      const q = new URLSearchParams({ email: v.email || '', from: 'forgot' });
+      if (next) q.set('next', next);
+      return r.replace(`/register?${q}`); // tombol tetap terkunci sampai halaman pindah
+    }
+    toast.success(c.api === 'forgot' ? 'Kode OTP terkirim. Cek email kamu.' : c.api === 'reset' ? 'Kata sandi diperbarui. Silakan masuk.' : c.api === 'register' ? 'Akun berhasil dibuat. Selamat datang!' : 'Berhasil masuk.');
     if (c.api === 'forgot') {
       setBusy(false); setWait(30);
-      return setMsg('Jika email terdaftar, kode OTP sudah dikirim ke email. Berlaku 10 menit.');
+      return setMsg('Kode OTP sudah dikirim ke email kamu. Berlaku 10 menit.');
     }
     setOk(true); // tombol tetap terkunci sampai halaman pindah
     // next: tujuan setelah masuk (hanya jalur internal, mis. /join/ABCD1234 dari tautan undangan)
@@ -182,6 +211,12 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
             <h1 className="font-display text-4xl font-semibold tracking-tight">{c.t}</h1>
             <p className="text-sm text-ink/60">{c.sub}</p>
           </div>
+
+          {mode === 'register' && from === 'forgot' && (
+            <p role="status" className="auth-in flex items-start gap-2 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-600">
+              <FiAlertCircle className="mt-0.5 shrink-0" />Email itu belum terdaftar, jadi tidak ada kode OTP yang dikirim. Buat akun baru di bawah ini.
+            </p>
+          )}
 
           <div className="space-y-3">
             {c.f.map((f, i) => {
@@ -275,7 +310,7 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
           )}
 
           <button
-            disabled={busy || wait > 0}
+            disabled={busy || wait > 0 || lockLeft > 0}
             style={delay(c.f.length + 3)}
             className="auth-in group flex w-full items-center justify-center gap-2 rounded-xl bg-moss px-4 py-3.5 font-medium text-white shadow-lg shadow-moss/25 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-moss/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
           >
@@ -283,6 +318,8 @@ export default function AuthForm({ mode, token, email, next }: { mode: string; t
               <><FiCheck className="auth-pop" size={18} strokeWidth={3} />Berhasil</>
             ) : busy ? (
               <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Memproses...</>
+            ) : lockLeft > 0 ? (
+              `Terkunci, coba lagi dalam ${clock}`
             ) : wait > 0 ? (
               `Kirim ulang dalam ${wait} dtk`
             ) : (

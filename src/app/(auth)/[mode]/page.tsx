@@ -5,7 +5,7 @@ import { db } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Page({ params, searchParams }: { params: { mode: string }; searchParams: { token?: string; email?: string; next?: string } }) {
+export default async function Page({ params, searchParams }: { params: { mode: string }; searchParams: { token?: string; email?: string; next?: string; from?: string } }) {
   if (!['login', 'register', 'forgot-password', 'reset-password'].includes(params.mode)) notFound();
 
   // Sudah masuk: halaman masuk, daftar, dan lupa password tidak bisa dibuka.
@@ -19,5 +19,5 @@ export default async function Page({ params, searchParams }: { params: { mode: s
     }
   }
 
-  return <AuthForm mode={params.mode} token={searchParams.token} email={searchParams.email} next={searchParams.next} />;
+  return <AuthForm mode={params.mode} token={searchParams.token} email={searchParams.email} next={searchParams.next} from={searchParams.from} />;
 }
