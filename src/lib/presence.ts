@@ -27,7 +27,7 @@ async function announce(uid: string) {
 }
 async function persist(uid: string, t: number) {
   saved.set(uid, t);
-  try { await db.updateUser(uid, { lastSeen: new Date(t).toISOString() }); } catch {}
+  try { await db.updateUser(uid, { lastSeen: new Date(t).toISOString() }); return true; } catch { return false; }
 }
 
 export function connect(uid: string) {
@@ -40,7 +40,12 @@ export function disconnect(uid: string) {
   const n = (conns.get(uid) || 0) - 1;
   if (n > 0) { conns.set(uid, n); return; }
   conns.delete(uid); last.set(uid, Date.now());
-  grace.set(uid, setTimeout(() => { grace.delete(uid); persist(uid, last.get(uid) || Date.now()); announce(uid); }, GRACE));
+  grace.set(uid, setTimeout(() => {
+    grace.delete(uid);
+    // Setelah lastSeen tersimpan di database, hapus jejaknya dari memori (pengguna offline tidak perlu menempati Map selamanya)
+    persist(uid, last.get(uid) || Date.now()).then((ok) => { if (ok && !conns.has(uid)) { last.delete(uid); saved.delete(uid); } });
+    announce(uid);
+  }, GRACE));
 }
 // Dipanggil tiap heartbeat: perbarui waktu aktif dan simpan berkala ke database
 export function touch(uid: string) {

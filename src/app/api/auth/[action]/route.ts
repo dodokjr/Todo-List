@@ -9,23 +9,20 @@ import { setSession, getUid, revokeSessions } from '@/lib/auth';
 import { mkWs } from '@/lib/ws';
 import { sendResetOtp, OTP_TTL_MIN } from '@/lib/mail';
 import { limited } from '@/lib/limit';
+import { weakPassword } from '@/lib/password';
 import { captchaError } from '@/lib/captcha';
 import { checkDev, setDevSession, DEV_COOKIE } from '@/lib/dev';
 const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 // Dipakai saat email tidak terdaftar, supaya lama responsnya sama dengan password salah
-const DUMMY_HASH = bcrypt.hashSync('bukan-password-siapa-pun', 12);
+// Dihitung saat pertama dibutuhkan (bukan saat server start), karena bcrypt cost 12 memblokir CPU
+let dummy: string | undefined;
+const dummyHash = () => (dummy ??= bcrypt.hashSync('bukan-password-siapa-pun', 12));
 // OTP 6 digit: disimpan sebagai hash (diikat ke email) + jumlah percobaan salah, "hash:percobaan"
 const OTP_MAX_TRIES = 5;
 const otpHash = (email: string, otp: string) => sha(`${email}:${otp}`);
 const TOO_MANY = 'Terlalu banyak percobaan, coba lagi 15 menit lagi';
 
-// Minimal 8 karakter, ada huruf dan angka. bcrypt hanya membaca 72 byte pertama.
-function weakPassword(pw: string) {
-  if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'Password minimal 8 karakter, berisi huruf dan angka';
-  if (Buffer.byteLength(pw) > 72) return 'Password terlalu panjang (maksimal 72 karakter)';
-  return '';
-}
 // Tolak permintaan yang dikirim dari situs lain (CSRF)
 function crossSite(req: Request) {
   const origin = req.headers.get('origin');
@@ -71,7 +68,7 @@ async function _POST(req: Request, { params }: { params: { action: string } }) {
       // Developer: email/username + password dari .env (DEV_USERNAME / DEV_PASSWORD) masuk ke dashboard developer
       if (checkDev(String(b.email || '').trim(), pw)) { await setDevSession(); return NextResponse.json({ ok: 1, dev: 1 }); }
       const u = await db.userByEmail(email);
-      const match = await bcrypt.compare(pw, u?.passwordHash || DUMMY_HASH);
+      const match = await bcrypt.compare(pw, u?.passwordHash || dummyHash());
       if (!u || !match) return err('Email atau password salah', 401);
       await setSession(u.id); return NextResponse.json({ ok: 1 });
     }

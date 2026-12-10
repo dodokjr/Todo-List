@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getUid } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { getUser, myWorkspaces } from '@/lib/cached';
 import ProfileSettings from '@/components/ProfileSettings';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ export default async function SettingsPage() {
   const uid = await getUid();
   if (!uid) redirect('/login');
 
-  const [user, list] = await Promise.all([db.userById(uid), db.listWorkspaces(uid)]);
+  const [user, list] = await Promise.all([getUser(uid), myWorkspaces(uid)]);
   if (!user) redirect('/login');
 
   return (

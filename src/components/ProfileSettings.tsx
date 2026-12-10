@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import AccountForms from './AccountForms';
 import { useFormState, useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { toast } from '@/lib/toast';
@@ -215,13 +216,6 @@ export default function ProfileSettings({ name, email, workspaces }: { name: str
             />
           </div>
 
-          {email && (
-            <div>
-              <label htmlFor="email" className="mb-1.5 block text-sm font-medium">Email</label>
-              <input id="email" value={email} readOnly className="w-full cursor-not-allowed rounded-xl border border-transparent bg-moss/[0.07] px-4 py-2.5 text-ink/60 outline-none" />
-            </div>
-          )}
-
           <div>
             <p className="mb-2 text-sm font-medium">Warna avatar</p>
             <div className="flex flex-wrap gap-3" role="radiogroup" aria-label="Warna avatar">
@@ -246,6 +240,14 @@ export default function ProfileSettings({ name, email, workspaces }: { name: str
 
           <FormFooter dirty={dirty} state={state} />
         </form>
+      </Section>
+
+      <Section title="Email" desc="Dipakai untuk masuk dan reset password." delay={140}>
+        <AccountForms kind="email" email={email} />
+      </Section>
+
+      <Section title="Password" desc="Setelah diganti, perangkat lain otomatis keluar." delay={170}>
+        <AccountForms kind="password" />
       </Section>
 
       <Section title="Tampilan" desc="Pilihan ini tersimpan di perangkat ini." delay={200}>

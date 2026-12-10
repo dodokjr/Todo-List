@@ -50,4 +50,18 @@ const wrap = (name: string) => async (...args: any[]) => {
     failover(e); return run('sheets', sheetsStore); // ulangi permintaan yang gagal ke Sheets
   }
 };
-export const db: Store = new Proxy({} as Store, { get: (_, n) => (typeof n !== 'string' || n === 'then' ? undefined : wrap(n)) }); // 'then' diabaikan agar db tidak dianggap Promise
+// Alert & catatan pembaruan jarang berubah tetapi dibaca terus-menerus (tiap buka halaman + cek maintenance):
+// simpan 30 detik di memori, dan buang begitu ditambah / dihapus.
+const CACHE_MS = 30000;
+const CACHED: Record<string, string> = { listAlerts: 'alerts', addAlert: 'alerts', deleteAlert: 'alerts', listUpdates: 'updates', addUpdate: 'updates', deleteUpdate: 'updates' };
+const mem = new Map<string, { t: number; v: Promise<any> }>();
+const cached = (name: string, key: string) => async (...args: any[]) => {
+  if (!name.startsWith('list')) { try { return await wrap(name)(...args); } finally { mem.delete(key); } }
+  let hit = mem.get(key);
+  if (!hit || Date.now() - hit.t >= CACHE_MS) {
+    const v = wrap(name)(); hit = { t: Date.now(), v }; mem.set(key, hit);
+    v.catch(() => { if (mem.get(key)?.v === v) mem.delete(key); }); // jangan menyimpan kegagalan
+  }
+  return [...(await hit.v)];
+};
+export const db: Store = new Proxy({} as Store, { get: (_, n) => (typeof n !== 'string' || n === 'then' ? undefined : CACHED[n] ? cached(n, CACHED[n]) : wrap(n)) }); // 'then' diabaikan agar db tidak dianggap Promise

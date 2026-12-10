@@ -39,7 +39,8 @@ export const firestoreStore: Store = {
   listPublicWorkspaces: () => list<Workspace>(col('workspaces').where('visibility', '==', 'public')),
   listWorkspaces: async (uid) => {
     const ms = await list<Member>(col('members').where('userId', '==', uid));
-    const ds = await Promise.all(ms.map((m) => col('workspaces').doc(m.workspaceId).get()));
+    if (!ms.length) return [];
+    const ds = await fs().getAll(...ms.map((m) => col('workspaces').doc(m.workspaceId))); // satu RPC untuk semua folder
     return ds.filter((d) => d.exists).map((d) => d.data() as Workspace);
   },
   updateWorkspace: async (id, p) => { await col('workspaces').doc(id).update(p as any); },
@@ -55,6 +56,8 @@ export const firestoreStore: Store = {
   updateEvent: async (id, p) => { await col('events').doc(id).update(p as any); },
   deleteEvent: async (id) => { await col('events').doc(id).delete(); },
   listEvents: async (w) => (await list<Ev>(col('events').where('workspaceId', '==', w))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+  // dua filter "==" tidak butuh indeks komposit
+  listEventsByType: async (w, type) => (await list<Ev>(col('events').where('workspaceId', '==', w).where('type', '==', type))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   dueTasks: async (up) => (await list<Task>(col('tasks').where('due', '>=', '2000-01-01').where('due', '<=', up))).filter((t) => t.status !== 'done' && t.reminded !== '1'),
   addMessage: async (m) => { await col('messages').doc(m.id).set(m); },
   listMessages: (w, limit = 100) => recent<Message>('messages', 'workspaceId', w, limit),
@@ -89,6 +92,15 @@ export const firestoreStore: Store = {
   addDM: async (m) => { await col('dms').doc(m.id).set(m); },
   listDMs: (cid, limit = 100) => recent<DM>('dms', 'contactId', cid, limit),
   dmsOf: async (u) => { const [a, b] = await Promise.all([list<DM>(col('dms').where('from', '==', u)), list<DM>(col('dms').where('to', '==', u))]); return [...a, ...b].sort((x, y) => x.createdAt.localeCompare(y.createdAt)); },
+  // Hanya pesan yang lebih baru dari `since` (untuk hitung belum dibaca). Memakai indeks yang sama dengan recent();
+  // bila indeks belum ada, jatuh ke cara lama untuk satu percakapan saja.
+  listDMsSince: async (cid, since) => {
+    try { return await list<DM>(col('dms').where('contactId', '==', cid).where('createdAt', '>', since).orderBy('createdAt', 'desc').limit(100)); }
+    catch (e: any) {
+      if (e?.code !== 9 && !/index/i.test(String(e?.message))) throw e;
+      return (await list<DM>(col('dms').where('contactId', '==', cid))).filter((m) => m.createdAt > since);
+    }
+  },
   dmById: (id) => get<DM>('dms', id),
   deleteDM: async (id) => { await col('dms').doc(id).delete(); },
   deleteDMsOf: (cid) => wipe(col('dms').where('contactId', '==', cid)),

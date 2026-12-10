@@ -3,7 +3,7 @@ import type { Store, User, Workspace, Member, Task, Ev, JoinRequest, Message, Co
 // Buat 11 tab di Spreadsheet (tab baru: requests, messages, contacts, dms, alerts, updates; kolom baru users: lastSeen) dengan header baris 1 persis seperti di bawah.
 const cols: Record<string, string[]> = {
   users: ['id', 'name', 'email', 'passwordHash', 'resetToken', 'resetExp', 'lastSeen', 'sessionVer'], // lastSeen & sessionVer: header kolom G dan H di tab users
-  workspaces: ['id', 'code', 'name', 'type', 'ownerId', 'visibility', 'description'], // visibility & description: tambah 2 kolom baru di tab workspaces
+  workspaces: ['id', 'code', 'name', 'type', 'ownerId', 'visibility', 'description', 'settings'], // settings: kolom H; visibility & description: tambah 2 kolom baru di tab workspaces
   members: ['workspaceId', 'userId', 'role'],
   tasks: ['id', 'workspaceId', 'title', 'status', 'priority', 'due', 'createdBy', 'createdAt', 'assignee', 'start', 'checklist', 'timeSec', 'timerStart', 'repeat', 'reminded', 'labels', 'links', 'remind'], // labels, links, remind: tambah 3 header baru di kolom P, Q, R tab tasks
   events: ['id', 'workspaceId', 'taskId', 'userId', 'type', 'text', 'data', 'createdAt'],
@@ -69,6 +69,8 @@ export const sheetsStore: Store = {
   addEvent: (e) => add('events', e), updateEvent: (id, p) => upd('events', byId(id), p), deleteEvent: (id) => del('events', byId(id)),
   listEvents: async (w) => (await all<Ev>('events')).filter((e) => e.workspaceId === w),
   dueTasks: async (up) => (await all<Task>('tasks')).filter((t) => t.due && t.due <= up && t.status !== 'done' && t.reminded !== '1'),
+  listEventsByType: async (w, type) => (await all<Ev>('events')).filter((e) => e.workspaceId === w && e.type === type),
+  listDMsSince: async (cid, since) => (await all<DM>('dms')).filter((m) => m.contactId === cid && m.createdAt > since),
   listUsers: () => all<User>('users'), deleteUser: (id) => del('users', byId(id)),
   listAllWorkspaces: () => all<Workspace>('workspaces'), listAllMembers: () => all<Member>('members'), listAllTasks: () => all<Task>('tasks'), listAllMessages: () => all<Message>('messages'),
   addAlert: (a) => add('alerts', a), listAlerts: async () => (await all<Alert>('alerts')).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), deleteAlert: (id) => del('alerts', byId(id)),

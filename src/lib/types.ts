@@ -1,5 +1,5 @@
 export type User = { id: string; name: string; email: string; passwordHash: string; resetToken?: string | null; resetExp?: number | string | null; lastSeen?: string; sessionVer?: number | string }; // lastSeen: ISO waktu terakhir online (ditulis saat offline)
-export type Workspace = { id: string; code: string; name: string; type: 'personal' | 'team' | string; ownerId: string; visibility?: 'public' | 'private' | string; description?: string };
+export type Workspace = { id: string; code: string; name: string; type: 'personal' | 'team' | string; ownerId: string; visibility?: 'public' | 'private' | string; description?: string; settings?: string }; // settings: JSON, lihat lib/wsettings.ts
 export type Role = 'admin' | 'member';
 export type Member = { workspaceId: string; userId: string; role: Role | string };
 export type JoinRequest = { id: string; workspaceId: string; userId: string; createdAt: string }; // permintaan bergabung ke grup privat (menunggu persetujuan admin)
@@ -14,9 +14,9 @@ export type DM = { id: string; contactId: string; from: string; to: string; text
 export type Update = { id: string; version: string; title: string; items: string; createdAt: string };
 export type Alert = { id: string; kind: 'birthday' | 'sleep' | 'info' | string; title: string; message: string; target: string; daily: string; createdAt: string; expiresAt: string };
 export type Task = { id: string; workspaceId: string; title: string; status: string; priority: string; due: string; assignee: string; start: string; checklist: string; timeSec: string; timerStart: string; repeat: string; reminded: string; createdBy: string; createdAt: string; labels?: string; links?: string; remind?: string }; // labels: dipisah koma; links: JSON [{t,u}]; remind: hari sebelum tenggat ('' = bawaan)
-export type Ev = { id: string; workspaceId: string; taskId: string; userId: string; type: string; text: string; data: string; createdAt: string }; // type: comment | activity | time | template | goal | habit | habitlog | dep
+export type Ev = { id: string; workspaceId: string; taskId: string; userId: string; type: string; text: string; data: string; createdAt: string }; // type: comment | activity | time | template | goal | habit | habitlog | dep | note
 export interface Store {
-  addEvent(e: Ev): Promise<void>; updateEvent(id: string, p: Partial<Ev>): Promise<void>; listEvents(wid: string): Promise<Ev[]>; deleteEvent(id: string): Promise<void>; dueTasks(upTo: string): Promise<Task[]>;
+  addEvent(e: Ev): Promise<void>; updateEvent(id: string, p: Partial<Ev>): Promise<void>; listEvents(wid: string): Promise<Ev[]>; listEventsByType(wid: string, type: string): Promise<Ev[]>; deleteEvent(id: string): Promise<void>; dueTasks(upTo: string): Promise<Task[]>;
   userByEmail(e: string): Promise<User | null>; userById(id: string): Promise<User | null>; userByReset(t: string): Promise<User | null>;
   createUser(u: User): Promise<void>; updateUser(id: string, p: Partial<User>): Promise<void>;
   createWorkspace(w: Workspace): Promise<void>; workspaceByCode(c: string): Promise<Workspace | null>; workspaceById(id: string): Promise<Workspace | null>; listPublicWorkspaces(): Promise<Workspace[]>; listWorkspaces(uid: string): Promise<Workspace[]>;
@@ -34,7 +34,7 @@ export interface Store {
   // ---- teman & chat pribadi ----
   createContact(c: Contact): Promise<void>; contactById(id: string): Promise<Contact | null>; contactsOf(uid: string): Promise<Contact[]>; contactBetween(a: string, b: string): Promise<Contact | null>;
   updateContact(id: string, p: Partial<Contact>): Promise<void>; deleteContact(id: string): Promise<void>;
-  addDM(m: DM): Promise<void>; listDMs(contactId: string, limit?: number): Promise<DM[]>; dmsOf(uid: string): Promise<DM[]>; dmById(id: string): Promise<DM | null>; deleteDM(id: string): Promise<void>; deleteDMsOf(contactId: string): Promise<void>;
+  addDM(m: DM): Promise<void>; listDMs(contactId: string, limit?: number): Promise<DM[]>; dmsOf(uid: string): Promise<DM[]>; listDMsSince(contactId: string, since: string): Promise<DM[]>; dmById(id: string): Promise<DM | null>; deleteDM(id: string): Promise<void>; deleteDMsOf(contactId: string): Promise<void>;
   listTasks(wid: string): Promise<Task[]>; taskById(id: string): Promise<Task | null>;
   createTask(t: Task): Promise<void>; updateTask(id: string, p: Partial<Task>): Promise<void>; deleteTask(id: string): Promise<void>;
 }

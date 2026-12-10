@@ -8,13 +8,13 @@ function secure(res: NextResponse) {
   return res;
 }
 
-// Mode maintenance: status ditanyakan ke /api/maintenance dan di-cache 10 detik per isolate.
+// Mode maintenance: status ditanyakan ke /api/maintenance dan di-cache 30 detik per isolate.
 // Tetap terbuka saat maintenance: area developer, /api/dev (termasuk terminal), cron, status maintenance, dan file statis.
 const OPEN = /^\/(developer|api\/dev|api\/maintenance|api\/cron|maintenance)(\/|$)/;
 type Maint = { on: boolean; message: string; eta: string } | null;
 async function maintenance(r: NextRequest): Promise<Maint> {
   const g = globalThis as any; const c = g.__mw as { v: Maint; t: number } | undefined;
-  if (c && Date.now() - c.t < 10000) return c.v;
+  if (c && Date.now() - c.t < 30000) return c.v;
   try {
     const res = await fetch(new URL('/api/maintenance', r.nextUrl.origin), { cache: 'no-store', signal: AbortSignal.timeout(1500) });
     const v: Maint = res.ok ? await res.json() : (c?.v ?? null);

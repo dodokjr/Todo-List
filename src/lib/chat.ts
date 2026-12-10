@@ -27,9 +27,10 @@ export async function myContact(contactId: string, me: string | null) {
   return c && c.status === 'accepted' && (c.userA === me || c.userB === me) ? c : null;
 }
 export async function summary(me: string) {
-  const [cs, dms] = await Promise.all([db.contactsOf(me), db.dmsOf(me)]);
-  const ok = new Map(cs.filter((c) => c.status === 'accepted').map((c) => [c.id, c]));
-  const unread = dms.filter((m) => !isGone(m) && m.to === me && ok.has(m.contactId) && m.createdAt > seenOf(ok.get(m.contactId)!, me)).length;
+  const cs = await db.contactsOf(me);
+  // Hanya ambil pesan yang lebih baru dari terakhir dibaca, bukan seluruh riwayat (dipanggil di setiap pindah halaman)
+  const fresh = await Promise.all(cs.filter((c) => c.status === 'accepted').map((c) => db.listDMsSince(c.id, seenOf(c, me))));
+  const unread = fresh.flat().filter((m) => !isGone(m) && m.to === me).length;
   const requests = cs.filter((c) => c.status === 'pending' && c.userB === me).length;
   return { unread, requests };
 }

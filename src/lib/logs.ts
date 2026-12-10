@@ -1,4 +1,4 @@
-// Penampung error & warning di memori server (maksimal 300 entri) untuk dashboard developer.
+// Penampung error & warning di memori server (maksimal 150 entri) untuk dashboard developer.
 export type Level = 'error' | 'warning';
 export type LogEntry = { id: number; level: Level; source: string; message: string; detail: string; count: number; first: number; last: number };
 
@@ -23,9 +23,9 @@ export function addLog(level: Level, source: string, message: string, detail = '
   const entry = i >= 0 ? st.list.splice(i, 1)[0] : { id: ++st.seq, level, source, message: msg, detail: '', count: 0, first: now, last: now };
   entry.count++;
   entry.last = now;
-  if (detail) entry.detail = redact(detail).slice(0, 2000);
+  if (detail) entry.detail = redact(detail).slice(0, 1200);
   st.list.unshift(entry);
-  st.list.length = Math.min(st.list.length, 300);
+  st.list.length = Math.min(st.list.length, 150);
 }
 
 export const getLogs = () => st.list;

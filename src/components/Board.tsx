@@ -5,9 +5,9 @@ import { everyVisible } from '@/lib/visible';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FiPlus, FiTrash2, FiCopy, FiCheck, FiEdit2, FiSearch, FiX,
-  FiColumns, FiBarChart2, FiCalendar, FiPieChart, FiTarget, FiRepeat, FiGitMerge,
+  FiColumns, FiBarChart2, FiCalendar, FiPieChart, FiTarget, FiFileText, FiSettings, FiRepeat, FiGitMerge,
   FiMessageSquare, FiLayers, FiActivity, FiAlertCircle, FiSun, FiCheckCircle,
-  FiChevronLeft, FiChevronRight, FiGlobe, FiLock, FiRefreshCw, FiUser, FiUsers, FiZap, FiShare2, FiTag } from 'react-icons/fi';
+  FiChevronLeft, FiChevronRight, FiGlobe, FiLock, FiUser, FiUsers, FiZap, FiShare2, FiTag } from 'react-icons/fi';
 import DateField from './DateField';
 import Hero from './Hero';
 import Members, { type M } from './Members';
@@ -30,12 +30,16 @@ import { labelTone, parseLabels } from '@/lib/taskx';
 import { RESYNC_EVENT } from './PresenceBeacon';
 import type { Ev } from '@/lib/types';
 import { COLS, type T } from './t';
+import Notes, { NOTES_EVENT } from './Notes';
+import FolderSettings from './FolderSettings';
+import type { WsSettings } from '@/lib/wsettings';
 
-type Props = { ws: { id: string; name: string; type: string; code: string; visibility?: string; description?: string }; init: T[]; me: string; isAdmin: boolean; view?: string; find?: string };
+type Props = { ws: { id: string; name: string; type: string; code: string; visibility?: string; description?: string }; init: T[]; me: string; isAdmin: boolean; view?: string; find?: string; settings: WsSettings };
 type QF = 'all' | 'active' | 'late' | 'today' | 'done';
 
 const VIEWS = [
   ['board', 'Papan', FiColumns],
+  ['notes', 'Catatan', FiFileText],
   ['timeline', 'Timeline', FiBarChart2],
   ['calendar', 'Kalender', FiCalendar],
   ['goals', 'Target', FiTarget], // Goals Tracker: target yang ingin dicapai
@@ -45,6 +49,7 @@ const VIEWS = [
   ['agenda', 'Agenda', FiZap], // Smart Scheduling: agenda terdekat
   ['report', 'Laporan', FiPieChart],
   ['chat', 'Chat', FiMessageSquare], // khusus grup tim
+  ['settings', 'Pengaturan', FiSettings],
 ] as const;
 const VIEW_TITLE: Record<string, string> = { goals: 'Goals Tracker', habits: 'Habit Tracker', workload: 'Team Workload', deps: 'Task Dependency', agenda: 'Smart Scheduling' };
 const teamOnly = (k: string) => k === 'chat';
@@ -78,15 +83,19 @@ const pad = (n: number) => String(n).padStart(2, '0');
 // Tanggal lokal (bukan UTC) supaya "hari ini" benar untuk WIB
 const localIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) {
+export default function Board({ ws, init, me, isAdmin, view: v0, find, settings }: Props) {
   const r = useRouter();
   const team = ws.type === 'team';
   const [tasks, setTasks] = useState(init);
-  const [view, setView] = useState<string>(VIEWS.some(([k]) => k === v0 && (!teamOnly(k) || ws.type === 'team')) ? (v0 as string) : 'board');
+  const [view, setView] = useState<string>(() => {
+    // ?view= menang; lalu tampilan awal dari pengaturan folder (kecuali datang dari pencarian)
+    const want = v0 || (find ? 'board' : settings.defaultView);
+    return VIEWS.some(([k]) => k === want && (!teamOnly(k) || ws.type === 'team')) ? want : 'board';
+  });
   const [unread, setUnread] = useState(0); // pesan chat baru saat tab Chat tidak dibuka
   const viewRef = useRef('board');
   const [title, setTitle] = useState('');
-  const [pr, setPr] = useState('med');
+  const [pr, setPr] = useState<string>(settings.defaultPriority);
   const [due, setDue] = useState('');
   const [as, setAs] = useState('');
   const [ms, setMs] = useState<M[]>([]);
@@ -113,13 +122,6 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
   const swipe = useRef<[number, number] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
-  const [ren, setRen] = useState(false); // modal ganti nama
-  const [name, setName] = useState('');
-  const [gVis, setGVis] = useState<'public' | 'private'>('private');
-  const [desc, setDesc] = useState('');
-  const [regen, setRegen] = useState(false);
-  const [renErr, setRenErr] = useState('');
-  const [saving, setSaving] = useState(false);
   const [visNow, setVisNow] = useState<'public' | 'private'>(ws.visibility === 'public' ? 'public' : 'private'); // visibilitas yang ditampilkan (langsung berubah saat diklik)
   const [visBusy, setVisBusy] = useState(false);
   const [drag, setDrag] = useState<string | null>(null); // id tugas yang sedang di-drag
@@ -140,7 +142,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
 
   // Real-time lewat SSE; polling 30 detik sebagai cadangan
   useEffect(() => {
-    const es = new EventSource(`/api/workspaces/${ws.id}/events`); let opened = false;
+    const es = new EventSource(`/api/workspaces/${ws.id}/events`); let opened = false; let polled = Date.now();
     // Tersambung lagi setelah putus: muat ulang tugas, log, dan chat (kejadian selama terputus tidak diulang oleh server)
     es.onopen = () => { setLive(true); if (opened) { load(); loadLog(); window.dispatchEvent(new Event(RESYNC_EVENT)); } opened = true; };
     es.onerror = () => setLive(false);
@@ -153,10 +155,16 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
       }
       if (e.data === 'presence') { setTick((t) => t + 1); return; } // hanya muat ulang daftar anggota (status online)
       if (e.data === 'log') { loadLog(); return; }
+      if (e.data === 'notes') { window.dispatchEvent(new Event(NOTES_EVENT)); return; } // tidak perlu memuat ulang tugas
       load();
       if (e.data === 'members' || e.data === 'ws') { setTick((t) => t + 1); r.refresh(); }
     };
-    const stop = everyVisible(load, 30000); // cadangan bila SSE terputus; berhenti saat tab disembunyikan
+    // Cadangan polling, berhenti saat tab disembunyikan: tiap 30 detik bila SSE terputus, cukup tiap 2 menit bila tersambung
+    // (tetap perlu karena server dengan banyak instance tidak saling meneruskan event)
+    const stop = everyVisible(() => {
+      if (es.readyState === EventSource.OPEN && Date.now() - polled < 115000) return;
+      polled = Date.now(); load();
+    }, 30000);
     return () => { es.close(); stop(); };
   }, [ws.id, load, loadLog, r, me]);
   useEffect(() => { viewRef.current = view; if (view === 'chat') setUnread(0); }, [view]);
@@ -171,17 +179,10 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
     if (team) fetch(`/api/workspaces/${ws.id}/members`).then((x) => (x.ok ? x.json() : [])).then(setMs);
   }, [ws.id, team, tick]);
 
-  useEffect(() => {
-    if (!ren) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setRen(false); };
-    document.addEventListener('keydown', h);
-    return () => document.removeEventListener('keydown', h);
-  }, [ren]);
-
   // Pintasan keyboard: "/" cari, "n" tugas baru (diabaikan saat mengetik)
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || ren) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement;
       if (el.closest('input,textarea,select,[contenteditable="true"],[role=listbox]')) return;
       if (e.key === '/') { e.preventDefault(); setView('board'); searchRef.current?.focus(); }
@@ -189,7 +190,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
     };
     document.addEventListener('keydown', h);
     return () => document.removeEventListener('keydown', h);
-  }, [ren]);
+  }, []);
 
 
   // Semua isian wajib diisi; kalau ada yang kosong, request tidak dijalankan
@@ -233,18 +234,6 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
   const send = (method: string, body: object) => fetch(logUrl, { method, body: JSON.stringify(body) }).then(loadLog);
   const nameOf = (u: string) => (u === me ? 'Kamu' : ms.find((m) => m.userId === u)?.name || 'Anggota');
   const tpls = evs.filter((e) => e.type === 'template');
-  const openRename = () => { setName(ws.name); setDesc(ws.description || ''); setGVis(ws.visibility === 'public' ? 'public' : 'private'); setRenErr(''); setRen(true); };
-  const rename = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const n = name.trim();
-    if (!n) return;
-    setSaving(true); setRenErr('');
-    const x = await fetch('/api/workspaces/' + ws.id, { method: 'PATCH', body: JSON.stringify({ name: n, description: desc, visibility: gVis }) });
-    setSaving(false);
-    if (!x.ok) { const m = (await x.json().catch(() => ({}))).error || 'Gagal menyimpan pengaturan'; setRenErr(m); toast.error(m); return; }
-    toast.success('Pengaturan grup disimpan.');
-    setRen(false); r.refresh();
-  };
   // Ganti Privat/Publik langsung dari header. Mengirim name & description juga agar bentuknya sama dengan simpan pengaturan.
   const setVisibility = async (v: 'public' | 'private') => {
     if (!isAdmin || visBusy || v === visNow) return;
@@ -256,15 +245,6 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
       else { toast.success(v === 'public' ? 'Grup kini publik: tampil di Jelajahi.' : 'Grup kini privat: hanya bisa dimasuki dengan ID.'); r.refresh(); }
     } catch { setVisNow(prev); toast.error('Koneksi bermasalah.'); }
     setVisBusy(false);
-  };
-  const regenCode = async () => {
-    if (!confirm('Buat ID baru? ID lama tidak bisa dipakai lagi untuk bergabung (anggota yang sudah masuk tidak terpengaruh).')) return;
-    setRegen(true);
-    const x = await fetch('/api/workspaces/' + ws.id, { method: 'PATCH', body: JSON.stringify({ regenCode: true }) });
-    setRegen(false);
-    if (!x.ok) { const m = (await x.json().catch(() => ({}))).error || 'Gagal membuat ID baru'; setRenErr(m); toast.error(m); return; }
-    toast.success('ID tim baru dibuat. ID lama tidak berlaku lagi.');
-    setRen(false); r.refresh();
   };
   const remove = async () => {
     if (!confirm('Hapus tim beserta semua tugasnya?')) return;
@@ -283,6 +263,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const taskView = view !== 'notes' && view !== 'settings';
   const today = localIso(new Date());
   const doneKey = COLS[COLS.length - 1][0] as string; // kolom terakhir = selesai
 
@@ -409,7 +390,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
               )}
               {isAdmin && (
                 <>
-                  <button onClick={openRename} aria-label="Ubah nama dan pengaturan grup" title="Ubah nama dan pengaturan grup" className="grid h-9 w-9 place-items-center rounded-xl text-ink/60 transition hover:bg-ink/10 hover:text-ink active:scale-90"><FiEdit2 /></button>
+                  <button onClick={() => setView('settings')} aria-label="Pengaturan folder" title="Pengaturan folder" className="grid h-9 w-9 place-items-center rounded-xl text-ink/60 transition hover:bg-ink/10 hover:text-ink active:scale-90"><FiEdit2 /></button>
                   <button onClick={remove} aria-label="Hapus tim" className="grid h-9 w-9 place-items-center rounded-xl text-rose-500 transition hover:bg-rose-500/10 active:scale-90"><FiTrash2 /></button>
                 </>
               )}
@@ -419,7 +400,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
       />
 
       {/* Kartu statistik: klik untuk memfilter papan */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {taskView && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {stats.map(({ k, label, n, Ic, tone }, i) => {
           const on = qf === k;
           return (
@@ -442,10 +423,10 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {/* Progres keseluruhan */}
-      {tasks.length > 0 && (
+      {taskView && tasks.length > 0 && (
         <div className="a-fade -mt-3 space-y-1.5" aria-label={`${doneN} dari ${tasks.length} tugas selesai`}>
           <div className="flex items-center justify-between text-xs text-ink/50">
             <span>{doneN} dari {tasks.length} tugas selesai</span>
@@ -460,7 +441,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
       {err && <p role="alert" className="a-rise rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-500">{err}</p>}
 
       {/* Tambah tugas */}
-      <form onSubmit={add} className={`grid grid-cols-2 gap-2 rounded-2xl border border-ink/10 bg-ink/[0.03] p-2 transition-colors focus-within:border-moss/30 sm:flex sm:flex-wrap ${shake ? 'a-shake' : ''}`}>
+      {taskView && <form onSubmit={add} className={`grid grid-cols-2 gap-2 rounded-2xl border border-ink/10 bg-ink/[0.03] p-2 transition-colors focus-within:border-moss/30 sm:flex sm:flex-wrap ${shake ? 'a-shake' : ''}`}>
         <div className="relative col-span-2 min-w-0 sm:flex-1 sm:basis-56">
           <input
             ref={titleRef}
@@ -497,8 +478,8 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
         <button className="group col-span-2 flex items-center justify-center gap-1.5 rounded-xl bg-moss px-4 py-3 text-sm font-medium text-white shadow-md shadow-moss/20 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-moss/30 active:scale-[0.97] sm:col-span-1 sm:py-2.5">
           <FiPlus className="transition-transform duration-300 group-hover:rotate-90" />Tambah
         </button>
-      </form>
-      {tried && missing.length > 0 && (
+      </form>}
+      {taskView && tried && missing.length > 0 && (
         <p role="alert" className="a-rise -mt-3 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-500">Lengkapi dulu: {missing.join(', ')}.</p>
       )}
 
@@ -520,6 +501,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
               </button>
             ))}
           </div>
+          {taskView && <>
           <div className="relative min-w-0 flex-1 transition-all duration-300 sm:max-w-sm focus-within:sm:max-w-md">
             <FiSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/40" size={16} />
             <input
@@ -549,6 +531,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
           )}
           <button onClick={() => setAiOpen(true)} title="Asisten AI (Gemini): pecah tujuan jadi tugas" className="flex items-center gap-1.5 rounded-xl bg-moss/10 px-3.5 py-2.5 text-sm font-medium text-moss ring-1 ring-moss/25 transition hover:bg-moss/20 active:scale-95"><FiZap size={15} /><span className="hidden sm:inline">Asisten AI</span></button>
           <DataTools wid={ws.id} wsName={ws.name} tasks={tasks} nameOf={nameOf} onImported={load} />
+          </>}
         </div>
 
         {view === 'board' && allLabels.length > 0 && (
@@ -593,6 +576,8 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
 
       {/* key={view}: konten dimasukkan ulang dengan animasi setiap pindah tampilan */}
       <div key={view} className="a-rise">
+        {view === 'notes' && <Notes wid={ws.id} me={me} isAdmin={isAdmin} />}
+        {view === 'settings' && <FolderSettings ws={ws} settings={settings} isAdmin={isAdmin} onDelete={remove} />}
         {view === 'timeline' && <Timeline tasks={vis} />}
         {view === 'calendar' && <Calendar tasks={vis} />}
         {view === 'goals' && <Goals wid={ws.id} me={me} isAdmin={isAdmin} evs={evs} tasks={tasks} today={today} nameOf={nameOf} onChange={loadLog} />}
@@ -734,68 +719,6 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find }: Props) 
     )}
     {aiOpen && <AiPlanner wid={ws.id} me={me} today={today} onClose={() => setAiOpen(false)} onAdded={load} />}
 
-    {ren && (
-      <div
-        className="a-fade fixed inset-0 z-50 grid place-items-end bg-black/50 p-4 backdrop-blur-sm sm:place-items-center"
-        onMouseDown={(e) => { if (e.target === e.currentTarget) setRen(false); }}
-      >
-        <form
-          onSubmit={rename}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="ren-title"
-          className="a-sheet w-full max-w-sm space-y-4 rounded-3xl border border-ink/10 bg-card p-6 shadow-2xl"
-        >
-          <div className="space-y-1">
-            <h2 id="ren-title" className="font-display text-xl font-semibold tracking-tight">Pengaturan grup</h2>
-            <p className="text-sm text-ink/60">Perubahan akan terlihat oleh semua anggota.</p>
-          </div>
-          <input
-            autoFocus
-            onFocus={(e) => e.target.select()}
-            className={`${field} w-full text-base`}
-            placeholder="Nama tim"
-            aria-label="Nama tim"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <textarea
-            className={`${field} w-full resize-none text-sm`}
-            rows={2}
-            maxLength={140}
-            placeholder="Deskripsi singkat (opsional)"
-            aria-label="Deskripsi grup"
-            value={desc}
-            onChange={(e) => setDesc(e.target.value)}
-          />
-          <div role="radiogroup" aria-label="Visibilitas grup" className="relative grid grid-cols-2 gap-1 rounded-2xl bg-ink/5 p-1">
-            <span aria-hidden className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-xl bg-card shadow-md ring-1 ring-ink/10 transition-transform duration-300 ease-[cubic-bezier(.34,1.4,.64,1)] ${gVis === 'public' ? 'translate-x-full' : ''}`} />
-            {([['private', 'Privat', FiLock], ['public', 'Publik', FiGlobe]] as const).map(([v, l, I]) => (
-              <button key={v} type="button" role="radio" aria-checked={gVis === v} onClick={() => setGVis(v)} className={`relative z-10 flex items-center justify-center gap-2 rounded-xl py-2 text-sm font-medium transition-colors ${gVis === v ? 'text-ink' : 'text-ink/50 hover:text-ink'}`}>
-                <I size={14} />{l}
-              </button>
-            ))}
-          </div>
-          <p key={gVis} className="a-fade text-xs text-ink/55">
-            {gVis === 'public' ? 'Tampil di halaman Jelajahi. Siapa pun bisa bergabung dengan satu klik.' : 'Tidak tampil di Jelajahi. Orang hanya bisa bergabung dengan ID tim dari kamu.'}
-          </p>
-          <button type="button" onClick={regenCode} disabled={regen} className="flex w-full items-center justify-center gap-2 rounded-xl border border-ink/15 px-3 py-2 text-xs text-ink/70 transition hover:border-moss/50 hover:bg-moss/10 hover:text-moss active:scale-95 disabled:opacity-60">
-            <FiRefreshCw size={13} className={regen ? 'animate-spin' : ''} />Buat ID tim baru
-          </button>
-          {renErr && <p role="alert" className="a-rise rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-500">{renErr}</p>}
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setRen(false)} className="rounded-xl px-4 py-2.5 text-sm text-ink/70 transition hover:bg-ink/5 hover:text-ink active:scale-95">Batal</button>
-            <button
-              disabled={saving || !name.trim()}
-              className="flex items-center gap-2 rounded-xl bg-moss px-4 py-2.5 text-sm font-medium text-white shadow-md shadow-moss/20 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-moss/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {saving && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-              {saving ? 'Menyimpan...' : 'Simpan'}
-            </button>
-          </div>
-        </form>
-      </div>
-    )}
     </>
   );
 }

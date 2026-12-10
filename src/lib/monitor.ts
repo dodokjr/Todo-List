@@ -23,20 +23,24 @@ export const M: Mon = g.__mon || (g.__mon = {
   fo: { mode: 'auto', active: 'firestore', until: 0, step: 0, recovering: false, dirty: false, lastError: '', events: [], lastSync: '' },
 } as Mon);
 
-const RING = 300; const MINUTES = 120;
-const push = (a: number[], v: number, max = RING) => { a.push(v); if (a.length > max) a.shift(); };
+// Batas memori: tiap penampung berukuran tetap. Latensi memakai ring buffer (menimpa slot lama berdasarkan hitungan n),
+// jadi tidak ada a.shift() yang menggeser seluruh array di setiap permintaan.
+const MINUTES = 70; const LAT = 500; const ROUTE_LAT = 32; const MAX_ROUTES = 120;
+const ring = (a: number[], v: number, max: number, n: number) => { if (a.length < max) a.push(v); else a[n % max] = v; };
 // Ganti segmen yang mirip ID (nanoid 21 karakter, angka) menjadi :id agar rute dikelompokkan
 export const routeKey = (path: string) => path.split('/').map((s) => (/^\d+$/.test(s) || (s.length >= 16 && /^[\w-]+$/.test(s)) ? ':id' : s)).join('/');
 
 export function recordReq(path: string, method: string, status: number, ms: number) {
-  const m = Math.floor(Date.now() / 60000); const b = M.buckets.get(m) || { req: 0, err: 0, ms: 0 };
-  b.req++; b.ms += ms; if (status >= 500) b.err++; M.buckets.set(m, b);
-  for (const k of M.buckets.keys()) if (k < m - MINUTES) M.buckets.delete(k);
-  M.total++; if (status >= 500) M.errors++; push(M.lat, ms, 1000);
+  const m = Math.floor(Date.now() / 60000); let b = M.buckets.get(m);
+  if (!b) { b = { req: 0, err: 0, ms: 0 }; M.buckets.set(m, b); for (const k of M.buckets.keys()) if (k < m - MINUTES) M.buckets.delete(k); } // bersih-bersih hanya saat menit baru
+  b.req++; b.ms += ms; if (status >= 500) b.err++;
+  M.total++; if (status >= 500) M.errors++; ring(M.lat, ms, LAT, M.total);
   const key = `${method} ${routeKey(path)}`;
-  if (!M.routes.has(key) && M.routes.size >= 200) return; // batasi memori
+  if (!M.routes.has(key) && M.routes.size >= MAX_ROUTES) { // penuh: buang rute paling sepi supaya rute baru tetap terpantau
+    let lo = '', min = Infinity; for (const [k, v] of M.routes) if (v.n < min) { min = v.n; lo = k; } M.routes.delete(lo);
+  }
   const r = M.routes.get(key) || { n: 0, err: 0, ms: 0, max: 0, last: 0, lastAt: 0, lat: [] };
-  r.n++; r.ms += ms; r.max = Math.max(r.max, ms); r.last = status; r.lastAt = Date.now(); if (status >= 500) r.err++; push(r.lat, ms, 100); M.routes.set(key, r);
+  r.n++; r.ms += ms; r.max = Math.max(r.max, ms); r.last = status; r.lastAt = Date.now(); if (status >= 500) r.err++; ring(r.lat, ms, ROUTE_LAT, r.n); M.routes.set(key, r);
 }
 export function event(type: FailEvent['type'], text: string) { M.fo.events.unshift({ at: Date.now(), type, text }); M.fo.events.length = Math.min(M.fo.events.length, 50); }
 export function recordDb(d: Driver, kind: Kind, n: number, ms: number, ok: boolean) {

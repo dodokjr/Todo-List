@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getUid } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { getUser, myWorkspaces } from '@/lib/cached';
 import DashboardHome from '@/components/DashboardHome';
 import { outgoingFor } from '@/lib/requests';
 
@@ -21,7 +22,7 @@ export default async function Dash() {
   const uid = await getUid();
   if (!uid) redirect('/login');
 
-  const [user, list, requests] = await Promise.all([db.userById(uid), db.listWorkspaces(uid), outgoingFor(uid)]);
+  const [user, list, requests] = await Promise.all([getUser(uid), myWorkspaces(uid), outgoingFor(uid)]);
   if (!user) redirect('/login');
 
   // Data Productivity Studio (menyatu di beranda)
@@ -29,7 +30,7 @@ export default async function Dash() {
   // Penanggung jawab disimpan sebagai ID user: ubah jadi nama supaya tampil rapi di Team Workload
   const assigneeIds = [...new Set(records.flatMap(({ tasks }) => tasks.map((t) => t.assignee).filter(Boolean)))];
   const assigneeNames = new Map<string, string>(
-    await Promise.all(assigneeIds.map(async (id) => [id, (await db.userById(id))?.name || ''] as [string, string])),
+    await Promise.all(assigneeIds.map(async (id) => [id, (await getUser(id))?.name || ''] as [string, string])),
   );
   const studioTasks = records.flatMap(({ workspace, tasks }) => tasks.map((t) => ({
     id: t.id, workspaceId: t.workspaceId, workspaceName: workspace.name, title: t.title,

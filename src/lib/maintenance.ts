@@ -6,7 +6,7 @@ import { db } from './db';
 // Darurat (database mati): set env MAINTENANCE_MODE=1 (opsional MAINTENANCE_MESSAGE). Env selalu menang dan tidak membaca database.
 export type Maint = { on: boolean; message: string; eta: string; since: string; forced?: boolean };
 const OFF: Maint = { on: false, message: '', eta: '', since: '' };
-const TTL = 10000; // cache per instance: hemat bacaan database karena middleware menanyakan status ini
+const TTL = 30000; // cache per instance: hemat bacaan database karena middleware menanyakan status ini
 const g = globalThis as any;
 
 export const forcedByEnv = () => process.env.MAINTENANCE_MODE === '1';

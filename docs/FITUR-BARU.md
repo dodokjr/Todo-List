@@ -71,3 +71,36 @@ Halaman baru `/dashboard/productivity` menambahkan pusat produktivitas dengan te
 ### Catatan integrasi lanjutan
 
 Untuk sinkronisasi Google Calendar dua arah, siapkan OAuth consent screen, OAuth Client ID/Secret, redirect URI, serta penyimpanan refresh token terenkripsi per pengguna. Untuk push notification, siapkan VAPID keys, endpoint subscription, dan worker pengiriman push. Jangan menaruh secret di variabel `NEXT_PUBLIC_*`.
+
+## 6. Mode Maintenance
+
+Developer bisa mengunci seluruh aplikasi untuk pengguna saat pemeliharaan.
+
+- **Menyalakan**: dashboard developer, tab **Sistem**, kartu **Mode maintenance** (pesan dan perkiraan selesai opsional). Atau lewat Terminal: `maint on <pesan>`, `maint off`, `maint`.
+- **Efek**: semua halaman pengguna (landing, login, dashboard, docs, dst.) menampilkan halaman pemeliharaan, dan semua `/api/*` pengguna membalas `503`. Halaman memeriksa status tiap 15 detik dan kembali otomatis saat dimatikan.
+- **Tetap terbuka**: `/developer/*` (termasuk Terminal), `/api/dev/*`, `/api/cron/*`, `/api/maintenance`, dan file statis.
+- **Penyimpanan**: satu baris di koleksi/tab `alerts` (`kind=maintenance`, `target=none`). Tidak ada migrasi. Perubahan sampai ke semua instance dalam ±20 detik (cache 10 detik di middleware dan di server).
+- **Darurat** (mis. database mati sehingga dashboard tidak bisa menyimpan): isi `MAINTENANCE_MODE=1` (opsional `MAINTENANCE_MESSAGE=...`) di `.env` lalu deploy ulang. Env selalu menang dan tidak membaca database.
+
+### Perintah Terminal developer
+
+| Perintah | Fungsi |
+| --- | --- |
+| `maint [on\|off] [pesan]` | Status / nyalakan / matikan maintenance |
+| `stats`, `db`, `online` | Ringkasan data, database aktif, pengguna online |
+| `users [kata]`, `user <email\|id>` | Cari pengguna, detail pengguna + folder + tugas |
+| `kick <email\|id>` | Cabut semua sesi pengguna di semua perangkat |
+| `deluser <email\|id> ya` | Hapus pengguna beserta datanya (wajib kata `ya`) |
+| `ws [kata\|kode]`, `tasks <kode> [n]` | Daftar/detail folder, daftar tugas folder |
+| `announce <pesan>` | Kirim alert ke semua pengguna |
+
+Perintah tetap daftar putih (bukan shell). Hash password tidak pernah ditampilkan. Setiap perintah tercatat di log server.
+
+## 7. Penghematan memori proses dan monitor API
+
+- `lib/monitor.ts`: latensi memakai ring buffer berukuran tetap (global 500, per rute 32) tanpa `shift()`; bucket per menit disimpan 70 menit dan dibersihkan hanya saat menit baru; maksimal 120 rute, bila penuh rute paling sepi dibuang (rute baru tetap tercatat).
+- `lib/logs.ts`: buffer log 150 entri (sebelumnya 300), detail maksimal 1200 karakter (sebelumnya 2000).
+- `lib/limit.ts`: penyapuan entri kedaluwarsa paling sering tiap 30 detik, batas keras 5000 kunci.
+- `lib/auth.ts`: cache versi sesi dibersihkan saat lebih dari 2000 pengguna.
+- `lib/presence.ts`: jejak pengguna offline dihapus dari memori setelah `lastSeen` tersimpan di database.
+- `GET /api/dev/monitor`: mengirim 100 log terbaru dengan detail dipangkas 600 karakter (sebelumnya sampai 300 log penuh, bisa ±700 KB per polling); pengukuran server di-cache 5 detik.

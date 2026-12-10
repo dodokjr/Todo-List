@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getUid } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { getUser, myWorkspaces } from '@/lib/cached';
 import BottomBar from '@/components/BottomBar';
 import AlertCenter from '@/components/AlertCenter';
 import Logo from '@/components/Logo';
@@ -12,7 +12,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const uid = await getUid();
   if (!uid) redirect('/login');
 
-  const [user, list, inc] = await Promise.all([db.userById(uid), db.listWorkspaces(uid), incomingFor(uid)]);
+  const [user, list, inc] = await Promise.all([getUser(uid), myWorkspaces(uid), incomingFor(uid)]);
   if (!user) redirect('/login');
 
   return (
