@@ -5,7 +5,7 @@ import { ghost, surface } from './DevUi';
 
 // Konsol developer: mengirim perintah ke /api/dev/terminal yang hanya menjalankan perintah dalam daftar putih (bukan shell).
 type Line = { k: 'in' | 'out' | 'err' | 'sys'; t: string };
-const COMMANDS = ['help', 'status', 'mem', 'env', 'date', 'whoami', 'echo', 'clear'];
+const COMMANDS = ['help', 'status', 'mem', 'env', 'date', 'whoami', 'echo', 'maint', 'stats', 'db', 'online', 'users', 'user', 'kick', 'deluser', 'ws', 'tasks', 'announce', 'clear'];
 const PROMPT = 'dev@todoflow:~$';
 const BANNER: Line[] = [{ k: 'sys', t: 'Konsol Developer TodoFlow. Ketik help untuk melihat perintah.' }];
 const COLOR: Record<Line['k'], string> = { in: 'text-zinc-100', out: 'text-zinc-300', err: 'text-rose-400', sys: 'text-zinc-500' };

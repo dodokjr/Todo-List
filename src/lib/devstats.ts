@@ -18,5 +18,5 @@ export async function snapshot() {
   }));
   const rows: UserRow[] = users.map((u) => ({ id: u.id, name: u.name, email: u.email, lastSeen: lastSeenOf(u.id, u.lastSeen), online: isOnline(u.id), folders: uf.get(u.id) || 0 }))
     .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeen.localeCompare(a.lastSeen) || a.name.localeCompare(b.name, 'id'));
-  return { users: rows, folders, alerts, totals: { users: users.length, online: rows.filter((u) => u.online).length, folders: folders.length, tasks: tasks.length, messages: msgs.length } };
+  return { users: rows, folders, alerts: alerts.filter((a) => a.kind !== 'maintenance'), totals: { users: users.length, online: rows.filter((u) => u.online).length, folders: folders.length, tasks: tasks.length, messages: msgs.length } };
 }

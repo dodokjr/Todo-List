@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FiRefreshCw, FiDatabase, FiAlertTriangle, FiCheck } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
 import { everyVisible } from '@/lib/visible';
+import DevMaintenance from './DevMaintenance';
 import { Card, Empty, Loading, Meter, Pill, Stat, ghost, surface } from './DevUi';
 
 type Snap = {
@@ -53,6 +54,7 @@ export default function DevSystem() {
 
   return (
     <div className="space-y-4">
+      <DevMaintenance />
       {/* Status database & failover */}
       <section className={`${surface} p-5 ${onSheets ? '!border-amber-500/40 bg-gradient-to-br from-amber-500/[0.07] to-transparent' : ''}`} aria-label="Status database">
         <div className="flex flex-wrap items-center gap-4">

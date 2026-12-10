@@ -6,6 +6,7 @@ import Toaster from '@/components/Toaster';
 import GlobalRealtime from '@/components/GlobalRealtime';
 import MusicLoader from '@/components/MusicLoader';
 import ErrorReporter from '@/components/ErrorReporter';
+import { headers } from 'next/headers';
 import { getUid } from '@/lib/auth';
 
 const sans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-sans' });
@@ -37,7 +38,8 @@ const init = `(function(){var d=document.documentElement,m=matchMedia('(prefers-
 const devClean = `(function(){try{var n=navigator.serviceWorker,p=[];if(n&&n.getRegistrations)p.push(n.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()});return r.length}));if(window.caches)p.push(caches.keys().then(function(k){k.forEach(function(x){caches.delete(x)});return k.length}));Promise.all(p).then(function(c){var t=c.reduce(function(a,b){return a+b},0);if(t&&!sessionStorage.getItem('tf-clean')){sessionStorage.setItem('tf-clean','1');location.reload()}})}catch(e){}})();`;
 
 export default async function Root({ children }: { children: React.ReactNode }) {
-  const uid = await getUid(); // hanya membaca token sesi (tanpa query database)
+  const maint = headers().get('x-maint') === '1'; // diset middleware saat mode maintenance
+  const uid = maint ? null : await getUid(); // hanya membaca token sesi (tanpa query database)
   return (
     <html lang="id" suppressHydrationWarning className={`${sans.variable} ${display.variable}`}>
       <head>
