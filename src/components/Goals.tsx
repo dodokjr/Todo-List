@@ -1,4 +1,5 @@
 'use client';
+import UserBadge from '@/components/UserBadge';
 import { useState } from 'react';
 import { FiTarget, FiPlus, FiMinus, FiTrash2, FiCheckCircle, FiLink, FiHash, FiX, FiFlag } from 'react-icons/fi';
 import type { Ev } from '@/lib/types';
@@ -92,7 +93,7 @@ export default function Goals({ wid, me, isAdmin, evs, tasks, today, nameOf, onC
           return (
             <article key={g.id} style={{ animationDelay: `${i * 50}ms` }} className="a-rise space-y-3 rounded-2xl bg-card p-4 ring-1 ring-ink/10">
               <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1"><h4 className="break-words font-medium leading-snug">{g.title}</h4><p className="text-xs text-ink/45">oleh {nameOf(g.userId)}{g.due && <> · tenggat {g.due}{p.daysLeft !== null && p.state !== 'done' && <> ({p.daysLeft >= 0 ? `${p.daysLeft} hari lagi` : `lewat ${-p.daysLeft} hari`})</>}</>}</p></div>
+                <div className="min-w-0 flex-1"><h4 className="break-words font-medium leading-snug">{g.title}</h4><p className="text-xs text-ink/45">oleh {nameOf(g.userId)}<UserBadge uid={g.userId} />{g.due && <> · tenggat {g.due}{p.daysLeft !== null && p.state !== 'done' && <> ({p.daysLeft >= 0 ? `${p.daysLeft} hari lagi` : `lewat ${-p.daysLeft} hari`})</>}</>}</p></div>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${st.c}`}>{st.l}</span>
                 {canDel && <button onClick={() => { if (confirm(`Hapus target “${g.title}”?`)) call({ op: 'goal.del', id: g.id }); }} aria-label="Hapus target" className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink/35 transition hover:bg-rose-500/10 hover:text-rose-500"><FiTrash2 size={14} /></button>}
               </div>

@@ -6,7 +6,25 @@ Dokumen ini merangkum semua fitur yang ada di proyek (`download.zip`) beserta pe
 
 ---
 
-## Bagian A. Update terbaru (sesi ini)
+## Bagian A0. Pembaruan v2.1 (belum diuji di browser)
+
+| # | Update | Berkas utama |
+| --- | --- | --- |
+| 1 | **Tambah cepat bahasa natural.** Ketik `Rapat desain besok !tinggi #kerja @rina`: tenggat, prioritas, label, dan penanggung jawab terisi otomatis, dengan pratinjau "Terbaca otomatis". Mengerti `hari ini/besok/lusa`, `minggu depan`, nama hari (kemunculan berikutnya), `25/12`, `5 mei 2027`, `YYYY-MM-DD`. Bila tenggat dipilih manual, kata tanggal di judul tidak diubah. | `lib/quickadd.ts`, `components/Board.tsx` |
+| 2 | **Urungkan hapus.** Hapus tugas menampilkan toast dengan tombol "Urungkan" selama 6 detik; DELETE baru dikirim setelahnya (atau segera bila halaman ditutup). Belum ada Tempat Sampah 30 hari. | `lib/toast.ts`, `components/Toaster.tsx`, `components/Board.tsx` |
+| 3 | **Task Dependency ditegakkan di server.** Tugas tidak bisa dipindah ke "Sedang berjalan"/"Selesai" selama prasyaratnya belum selesai (HTTP 409 + pesan). Papan mengembalikan kartu dan menampilkan peringatan; konfeti hanya muncul bila server menerima. | `app/api/tasks/[id]/route.ts`, `components/Board.tsx` |
+| 4 | **Langganan kalender (.ics).** Menu impor/ekspor memuat "Salin tautan langganan kalender". Tempel di Google/Apple Calendar, tugas aktif milikmu ikut diperbarui otomatis (sekitar 6 jam sekali). Token = HMAC dari ID pengguna dan versi sesi, jadi mengganti password atau mencabut sesi membuat tautan lama tidak berlaku. | `lib/feed.ts`, `app/api/calendar/link/route.ts`, `app/api/calendar/[uid]/[token]/route.ts`, `components/DataTools.tsx` |
+| 5 | **AI pecah tugas.** Tombol "Pecah jadi langkah dengan AI" di kartu tugas menambah 3-7 langkah checklist beserta perkiraan menit (memakai batas 20 permintaan AI per 10 menit yang sama). | `app/api/ai/route.ts` (aksi `breakdown`), `components/TaskCard.tsx` |
+| 7 | **Web Push.** Notifikasi sampai ke HP/PC walau TodoFlow ditutup: tugas baru, tugas selesai, @mention, pesan pribadi (hanya bila penerima offline), balasan Developer, dan pengingat tenggat dari cron. Saklar "Push saat aplikasi ditutup" ada di Pengaturan notifikasi. Langganan disimpan sebagai baris `alerts` (`kind=push`), tanpa kolom baru; langganan yang kedaluwarsa (404/410) dibuang otomatis; logout melepas langganan perangkat. | `lib/push.ts`, `lib/pushclient.ts`, `app/api/push/route.ts`, `lib/tasknotify.ts`, `app/api/cron/reminders/route.ts`, `components/NotifySettings.tsx` |
+| 6 | **Libur otomatis streak.** Satu hari kosong tidak memutus streak bila sudah ada minimal 6 hari aktif sejak libur terakhir. | `lib/streak.ts` |
+
+Koreksi dokumen: target, kebiasaan, dan dependency sebenarnya sudah tersimpan di server (event `goal`, `habit`, `habitlog`, `dep`), bukan di localStorage.
+
+Belum dikerjakan: Tempat Sampah 30 hari, aksi massal, peran Penonton, Redis untuk presence/rate limit, 2FA, XP/level, dan analitik developer.
+
+---
+
+## Bagian A. Update sebelumnya
 
 | # | Update | Berkas utama |
 | --- | --- | --- |
@@ -73,7 +91,7 @@ Dokumen ini merangkum semua fitur yang ada di proyek (`download.zip`) beserta pe
 - **Papan**, **Timeline** (bar dari Mulai ke Tenggat per bulan), **Kalender** (tenggat per tanggal, minggu mulai Senin, "+N lagi"), **Laporan** (waktu per anggota, per tugas, per hari; rentang 7 hari, 30 hari, Semua; ekspor CSV), **Beban kerja** (aktif, terlambat, jatuh tempo 7 hari, prioritas tinggi, selesai, waktu 7 hari; penanda "Padat"), dan **Chat** (khusus folder tim).
 - **Hari Ini**: semua tugas dari semua folder dikelompokkan Terlambat, Hari ini, Besok, Minggu ini, Nanti.
 - **Streak** harian (zona WIB), grafik 14 hari, dan lencana pencapaian.
-- **Productivity Studio**: AI Task Planner, Agenda terdekat (smart scheduling), Goals Tracker, Habit Tracker, Task Dependency, Team Workload, pengaturan Notification Center, dan ekspor Google Calendar. Target, kebiasaan, dan relasi tugas di halaman ini disimpan di perangkat.
+- **Productivity Studio**: AI Task Planner, Agenda terdekat (smart scheduling), Goals Tracker, Habit Tracker, Task Dependency, Team Workload, pengaturan Notification Center, dan ekspor Google Calendar. Target, kebiasaan, dan relasi tugas (dependency) tersimpan di server sebagai event folder, jadi ikut berpindah antar perangkat.
 
 ### 7. Impor, ekspor, dan pencarian
 - Impor tugas dari CSV (hingga 200 tugas; tanggal `YYYY-MM-DD` atau `DD/MM/YYYY`).
@@ -149,12 +167,29 @@ Variabel lingkungan yang dipakai:
 | Aplikasi dan sesi | `APP_URL`, `JWT_SECRET`, `CRON_SECRET` |
 | Database | `DB_DRIVER`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `GOOGLE_SHEET_ID`, `GOOGLE_CLIENT_EMAIL`, `GOOGLE_PRIVATE_KEY` |
 | Developer | `DEV_USERNAME`, `DEV_PASSWORD`, `DEV_JWT_SECRET` |
-| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` |
+| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`; EmailJS: `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID` (OTP), `EMAILJS_VERIFY_TEMPLATE_ID` (tautan aktivasi email), `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` |
 | AI | `GEMINI_API_KEY`, `GEMINI_MODEL` (opsional) |
 | Musik | `YOUTUBE_API_KEY`, `JAMENDO_CLIENT_ID` |
+| Web Push | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (opsional; buat kunci dengan `npx web-push generate-vapid-keys`) |
 
 ### 17. Batasan yang perlu diketahui
 - Status online dan sebagian pembatas laju disimpan di memori proses; untuk banyak instance server perlu dipindah ke Redis.
 - Kontak Developer menggunakan ID tetap `developer` (bukan akun di tabel pengguna), jadi tidak punya status online. Menghapus pengguna dari dashboard developer juga menghapus riwayat chat-nya dengan developer.
-- Latar belakang chat, tema, warna avatar, pengaturan notifikasi, riwayat Chat AI, dan data Productivity Studio hanya tersimpan di perangkat masing-masing.
+- Latar belakang chat, tema, warna avatar, pengaturan notifikasi, dan riwayat Chat AI hanya tersimpan di perangkat masing-masing.
 - Lagu dari Apple Music dan Deezer hanya cuplikan 30 detik; lagu hit komersial penuh tidak tersedia gratis.
+
+
+### 18. Lupa password dan ganti email
+- **Lupa password:** email yang terdaftar menerima kode OTP 6 digit. Email yang belum terdaftar tidak dikirimi apa pun; pengguna langsung dipindah ke `/register` dengan kolom email sudah terisi. Kesempatan memasukkan email tidak terdaftar hanya 2 kali; percobaan ketiga mengunci browser itu (masuk, daftar, lupa dan reset password) 10 menit, lalu 30 menit bila terkunci lagi. Kunci disimpan di cookie bertanda tangan `fl`, dengan batas per IP sebagai cadangan.
+- **Ganti email:** di Pengaturan, email baru tidak langsung dipakai. Tautan aktivasi (berlaku 30 menit) dikirim ke email baru dan halaman `/verify-email` mengaktifkannya lewat tombol. Email lama tetap berlaku sampai saat itu. Setelah aktif, semua sesi dicabut.
+- **Google Sheets:** tambahkan header `pendingEmail`, `emailToken`, `emailExp` di kolom I, J, K tab `users`.
+- **EmailJS:** buat satu template lagi dengan variabel `{{to_email}}`, `{{name}}`, `{{link}}`, `{{expires_in}}`, `{{app_name}}`, lalu isi ID-nya di `EMAILJS_VERIFY_TEMPLATE_ID`.
+
+
+### 19. Setup Web Push
+1. `npm install` (dependensi baru: `web-push`, `@types/web-push`).
+2. Jalankan `npx web-push generate-vapid-keys`, isi `VAPID_PUBLIC_KEY` dan `VAPID_PRIVATE_KEY` di `.env` (jangan memakai awalan `NEXT_PUBLIC_`), lalu deploy ulang. `VAPID_SUBJECT` opsional, contoh `mailto:kamu@domain.com`.
+3. Jadwalkan `/api/cron/reminders` tiap jam agar pengingat tenggat lewat push tepat waktu.
+4. Pengguna mengaktifkannya sendiri di Pengaturan, bagian Notifikasi. Di iPhone, TodoFlow harus dipasang ke Layar Utama dulu. Push hanya jalan lewat HTTPS.
+5. Pengguna yang sedang online tidak dikirimi push (sudah menerima notifikasi di aplikasi), kecuali pengingat tenggat dari cron.
+6. Catatan: baris langganan hidup di koleksi `alerts`, yang dibaca penuh (di-cache 30 detik). Untuk ribuan perangkat sebaiknya dipindah ke koleksi tersendiri.

@@ -68,7 +68,7 @@ export function findIssues(server: Awaited<ReturnType<typeof serverInfo>>, pings
   add('warning', !env.SMTP_HOST && !(env.EMAILJS_SERVICE_ID && env.EMAILJS_TEMPLATE_ID && env.EMAILJS_PUBLIC_KEY && env.EMAILJS_PRIVATE_KEY), 'EmailJS (EMAILJS_*) atau SMTP belum diisi: OTP reset password tidak terkirim');
   add('warning', !env.SMTP_HOST && !env.EMAILJS_VERIFY_TEMPLATE_ID, 'EMAILJS_VERIFY_TEMPLATE_ID (atau SMTP) belum diisi: tautan aktivasi saat ganti email tidak terkirim');
   add('warning', !env.GEMINI_API_KEY, 'GEMINI_API_KEY belum diisi: fitur AI nonaktif');
-  add('warning', !env.APP_URL, 'APP_URL belum diisi: tautan di email mengarah ke localhost');
+  add('warning', !env.APP_URL, 'APP_URL belum diisi: tautan di email memakai alamat bawaan https://todolistapss.vercel.app');
   add('warning', env.DEV_PASSWORD && env.DEV_PASSWORD.length < 12, 'DEV_PASSWORD terlalu pendek (disarankan minimal 12 karakter)');
   add('warning', M.fo.active === 'sheets' && env.DB_DRIVER !== 'sheets', 'Database sedang memakai cadangan Google Sheets (failover)');
   add('error', s.req60 >= 20 && s.err60 / s.req60 > 0.05, `Tingkat error tinggi: ${s.err60} dari ${s.req60} permintaan dalam 60 menit`);

@@ -1,5 +1,6 @@
 'use client';
 
+import UserBadge from '@/components/UserBadge';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -356,7 +357,7 @@ export default function BottomBar({ name, list, pending = 0, uid = '' }: { name:
                 <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-moss/10 to-transparent px-2.5 py-2.5">
                   <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold text-white shadow-sm ${AVATARS[av]}`}>{initial}</span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{name}</span>
+                    <span className="block truncate text-sm font-semibold">{name}<UserBadge uid="me" /></span>
                     <span className="block text-[11px] text-ink/50">Akunmu</span>
                   </span>
                 </div>

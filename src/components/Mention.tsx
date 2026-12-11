@@ -1,4 +1,5 @@
 'use client';
+import UserBadge from '@/components/UserBadge';
 import type { M } from './Members';
 
 // Saran @mention saat mengetik. Dipakai di Chat dan komentar tugas.
@@ -25,7 +26,7 @@ export function MentionPop({ st, idx, onPick, onHover }: { st: MState | null; id
         <button key={m.userId} type="button" role="option" aria-selected={i === idx} onMouseDown={(e) => { e.preventDefault(); onPick(m); }} onMouseMove={() => onHover(i)}
           className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${i === idx ? 'bg-moss text-white' : 'hover:bg-moss/10'}`}>
           <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${i === idx ? 'bg-white/20' : 'bg-moss/10 text-moss'}`}>{m.name.trim()[0]?.toUpperCase()}</span>
-          <span className="truncate">{m.name}</span>
+          <span className="truncate">{m.name}</span><UserBadge uid={m.userId} />
         </button>
       ))}
     </div>

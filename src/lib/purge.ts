@@ -1,4 +1,5 @@
 import { db } from './db';
+import { clearMark } from './badges';
 import { emit } from './bus';
 // Hapus pengguna beserta jejaknya. Dijalankan dari dashboard developer.
 export async function purgeUser(uid: string) {
@@ -18,5 +19,6 @@ export async function purgeUser(uid: string) {
     await db.deleteDMsOf(c.id); await db.deleteContact(c.id);
     emit('u:' + (c.userA === uid ? c.userB : c.userA), 'contacts+' + JSON.stringify({ kind: 'removed' }));
   }
+  await clearMark(uid);
   await db.deleteUser(uid);
 }

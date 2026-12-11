@@ -1,15 +1,18 @@
 'use client';
+import UserBadge from '@/components/UserBadge';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { toast } from '@/lib/toast';
-import { FiSend, FiTrash2, FiMessageSquare, FiSmile, FiCornerUpLeft, FiX, FiZap } from 'react-icons/fi';
+import { FiSend, FiTrash2, FiMessageSquare, FiSmile, FiCornerUpLeft, FiX, FiZap, FiChevronDown } from 'react-icons/fi';
 import { splitMentions } from '@/lib/taskx';
 import { MentionPop, applyMention, mentionState, type MState } from './Mention';
 import type { M } from './Members';
 import { Dot, useTick } from './Presence';
 import { RESYNC_EVENT } from './PresenceBeacon';
+import EmojiPicker from './EmojiPicker';
+import { stickerOf, stickerText, preview } from '@/lib/stickers';
 
 export type Msg = { id: string; userId: string; name: string; text: string; createdAt: string; reacts?: Record<string, string[]>; replyTo?: string; pending?: 'sending' | 'failed'; cid?: string }; // pending/cid: pesan yang belum dikonfirmasi server (lihat ChatHub)
-const EMOJIS = ['👍', '❤️', '😂', '🎉', '🙏', '👀'];
+const EMOJIS = ['👍', '❤️', '😂', '🎉', '🙏', '👀']; // reaksi cepat; emoji lain lewat tombol ▾
 export const CHAT_EVENT = 'tf-chat'; // Board meneruskan pesan SSE "chat+{json}" / "chat-{id}" lewat event window ini
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -23,6 +26,7 @@ export default function Chat({ wid, me, isAdmin, ms }: { wid: string; me: string
   const [text, setText] = useState('');
   const [reply, setReply] = useState<Msg | null>(null); // pesan yang sedang dibalas
   const [pick, setPick] = useState<string | null>(null); // id pesan yang pemilih emojinya terbuka
+  const [emojiOpen, setEmojiOpen] = useState(false); // pemilih emoji/stiker di kolom pesan
   const [mst, setMst] = useState<MState | null>(null); // saran @mention
   const [mi, setMi] = useState(0);
   const [ai, setAi] = useState<{ busy: boolean; text: string; err: string } | null>(null); // ringkasan AI
@@ -82,11 +86,16 @@ export default function Chat({ wid, me, isAdmin, ms }: { wid: string; me: string
       else { markFailed(tmp.id); toast.error(d.error || 'Gagal mengirim pesan.'); }
     } catch { markFailed(tmp.id); toast.error('Koneksi bermasalah. Ketuk "Coba lagi" pada pesan.'); }
   }, [url]);
-  function send(e?: FormEvent) {
-    e?.preventDefault();
-    const t = text.trim(); if (!t) return;
+  function send(e?: FormEvent) { const t = text.trim(); e?.preventDefault(); if (!t) return; setText(''); sendText(t); }
+  const sendSticker = (url: string) => sendText(stickerText(url));
+  const insertEmoji = (e: string) => {
+    const el = taRef.current; const a = el?.selectionStart ?? text.length, b = el?.selectionEnd ?? text.length;
+    const v = (text.slice(0, a) + e + text.slice(b)).slice(0, 1000); setText(v);
+    requestAnimationFrame(() => { if (el) { el.focus(); const c = Math.min(a + e.length, v.length); el.setSelectionRange(c, c); } });
+  };
+  function sendText(t: string) {
     const tmp: Msg = { id: 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), userId: me, name: ms.find((x) => x.userId === me)?.name || 'Kamu', text: t, createdAt: new Date().toISOString(), replyTo: reply?.id && !reply.pending ? reply.id : '', pending: 'sending' };
-    stick.current = true; setText(''); setReply(null); setMst(null); setMsgs((l) => (l ? [...l, tmp] : l)); post(tmp);
+    stick.current = true; setReply(null); setMst(null); setEmojiOpen(false); setMsgs((l) => (l ? [...l, tmp] : l)); post(tmp);
   }
   const retry = (m: Msg) => { setMsgs((l) => l && l.map((x) => (x.id === m.id ? { ...x, pending: 'sending' } : x))); post({ ...m, pending: 'sending' }); };
   const chooseMention = (m: M) => { if (!mst) return; const r = applyMention(text, mst, m, ms); setText(r.text); setMst(null); requestAnimationFrame(() => { const el = taRef.current; if (el) { el.focus(); el.setSelectionRange(r.caret, r.caret); } }); };
@@ -116,7 +125,7 @@ export default function Chat({ wid, me, isAdmin, ms }: { wid: string; me: string
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); chooseMention(mst.list[mi] || mst.list[0]); return; }
       if (e.key === 'Escape') { e.preventDefault(); setMst(null); return; }
     }
-    if (e.key === 'Escape' && reply) { setReply(null); return; }
+    if (e.key === 'Escape' && (reply || emojiOpen)) { setReply(null); setEmojiOpen(false); return; }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } };
 
   async function del(m: Msg) {
@@ -171,14 +180,17 @@ export default function Chat({ wid, me, isAdmin, ms }: { wid: string; me: string
                   )}
                 </span>
                 <div className={`flex max-w-[78%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
-                  {head && !mine && <span className="mb-0.5 px-1 text-xs text-ink/55">{m.name}</span>}
-                  <div className={`relative flex items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
-                    <div className={`min-w-0 rounded-2xl px-3.5 py-2 text-sm ${mine ? 'rounded-br-md bg-moss text-white' : 'rounded-bl-md bg-ink/5'}`}>
+                  {head && !mine && <span className="mb-0.5 px-1 text-xs text-ink/55">{m.name}<UserBadge uid={m.userId} /></span>}
+                  <div className={`relative ${pick === m.id || pick === 'more:' + m.id ? 'z-20' : ''} flex items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
+                    <div className={`min-w-0 ${stickerOf(m.text) ? '' : `rounded-2xl px-3.5 py-2 text-sm ${mine ? 'rounded-br-md bg-moss text-white' : 'rounded-bl-md bg-ink/5'}`}`}>
                       {m.replyTo && (() => { const q = byId(m.replyTo); return (
                         <p className={`mb-1.5 max-w-[16rem] truncate rounded-lg border-l-2 px-2 py-1 text-xs ${mine ? 'border-white/60 bg-white/15 text-white/85' : 'border-moss bg-ink/5 text-ink/60'}`}>
-                          {q ? <><b className="font-medium">{q.userId === me ? 'Kamu' : q.name}</b> · {q.text}</> : 'Pesan sebelumnya'}
+                          {q ? <><b className="font-medium">{q.userId === me ? 'Kamu' : q.name}</b> · {preview(q.text)}</> : 'Pesan sebelumnya'}
                         </p>); })()}
-                      <p className="whitespace-pre-wrap break-words">{splitMentions(m.text, ms).map((x, k) => x.m ? <b key={k} className={`rounded px-0.5 font-semibold ${mine ? 'bg-white/20' : 'bg-moss/15 text-moss'}`}>{x.s}</b> : <span key={k}>{x.s}</span>)}</p>
+                      {stickerOf(m.text)
+                        // eslint-disable-next-line @next/next/no-img-element
+                        ? <img src={stickerOf(m.text)!} alt="Stiker" loading="lazy" referrerPolicy="no-referrer" className="max-h-40 w-auto max-w-[10rem] object-contain" />
+                        : <p className="whitespace-pre-wrap break-words">{splitMentions(m.text, ms).map((x, k) => x.m ? <b key={k} className={`rounded px-0.5 font-semibold ${mine ? 'bg-white/20' : 'bg-moss/15 text-moss'}`}>{x.s}</b> : <span key={k}>{x.s}</span>)}</p>}
                     </div>
                     {m.pending !== 'sending' && m.pending !== 'failed' && (
                       <>
@@ -189,7 +201,11 @@ export default function Chat({ wid, me, isAdmin, ms }: { wid: string; me: string
                     {pick === m.id && (
                       <div className={`a-pop absolute -top-10 z-10 flex gap-0.5 rounded-full border border-ink/10 bg-card px-1.5 py-1 shadow-lg ${mine ? 'right-0' : 'left-0'}`}>
                         {EMOJIS.map((e) => <button key={e} onClick={() => react(m, e)} className="grid h-7 w-7 place-items-center rounded-full text-base transition hover:scale-125 hover:bg-ink/5 active:scale-95">{e}</button>)}
+                        <button onClick={() => setPick('more:' + m.id)} aria-label="Emoji lainnya" className="grid h-7 w-7 place-items-center rounded-full text-ink/50 hover:bg-ink/5"><FiChevronDown size={15} /></button>
                       </div>
+                    )}
+                    {pick === 'more:' + m.id && (
+                      <div className={`absolute top-9 z-20 ${mine ? 'right-0' : 'left-0'}`}><EmojiPicker mode="react" onEmoji={(e) => react(m, e)} onClose={() => setPick(null)} /></div>
                     )}
                     {(mine || isAdmin) && m.pending !== 'sending' && (
                       <button onClick={() => del(m)} aria-label="Hapus pesan" title="Hapus" className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink/30 opacity-0 transition hover:bg-rose-500/10 hover:text-rose-500 focus-visible:opacity-100 group-hover:opacity-100"><FiTrash2 size={13} /></button>
@@ -216,12 +232,14 @@ export default function Chat({ wid, me, isAdmin, ms }: { wid: string; me: string
       {reply && (
         <div className="a-rise flex items-center gap-2 border-t border-ink/10 bg-ink/[0.03] px-3 py-2 text-xs text-ink/60">
           <FiCornerUpLeft size={13} className="shrink-0 text-moss" />
-          <span className="min-w-0 flex-1 truncate">Membalas <b className="font-medium text-ink/80">{reply.userId === me ? 'dirimu' : reply.name}</b> · {reply.text}</span>
+          <span className="min-w-0 flex-1 truncate">Membalas <b className="font-medium text-ink/80">{reply.userId === me ? 'dirimu' : reply.name}</b> · {preview(reply.text)}</span>
           <button onClick={() => setReply(null)} aria-label="Batalkan balasan" className="grid h-6 w-6 place-items-center rounded-md hover:bg-ink/10"><FiX size={13} /></button>
         </div>
       )}
-      <form onSubmit={send} className="relative flex items-end gap-2 border-t border-ink/10 p-3">
+      <form onSubmit={send} className="relative z-30 flex items-end gap-2 border-t border-ink/10 p-3">
         <MentionPop st={mst} idx={mi} onPick={chooseMention} onHover={setMi} />
+        <button type="button" data-emoji-toggle onClick={() => setEmojiOpen((o) => !o)} aria-label="Emoji dan stiker" aria-expanded={emojiOpen} title="Emoji & stiker" className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition hover:bg-ink/5 ${emojiOpen ? 'text-moss' : 'text-ink/45'}`}><FiSmile size={20} /></button>
+        {emojiOpen && <div className="absolute bottom-full left-3 mb-2"><EmojiPicker onEmoji={insertEmoji} onSticker={sendSticker} onClose={() => setEmojiOpen(false)} /></div>}
         <textarea
           ref={taRef}
           value={text}

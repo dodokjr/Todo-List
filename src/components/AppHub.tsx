@@ -1,5 +1,6 @@
 'use client';
 
+import UserBadge from '@/components/UserBadge';
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -189,7 +190,7 @@ export default function AppHub({ name, workspaces, incoming, outgoing }: { name:
                   <Dot online={f.online} className="absolute -bottom-0.5 -right-0.5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{f.name}</p>
+                  <p className="flex items-center font-medium"><span className="truncate">{f.name}</span><UserBadge uid={f.userId} /></p>
                   <p className="truncate text-xs"><Status online={f.online} lastSeen={f.lastSeen} /></p>
                   <p className="truncate text-[11px] text-ink/40">{f.groups.join(', ')}</p>
                 </div>

@@ -1,8 +1,9 @@
 'use client';
+import UserBadge from '@/components/UserBadge';
 import { useEffect, useState } from 'react';
 import {
   FiTrash2, FiPlay, FiSquare, FiClock, FiCheck, FiX, FiRepeat, FiMessageSquare,
-  FiPlus, FiSend, FiUser, FiCalendar, FiFlag, FiTag, FiLink, FiBell, FiTarget, FiMoreHorizontal,
+  FiPlus, FiSend, FiUser, FiCalendar, FiFlag, FiTag, FiLink, FiBell, FiTarget, FiMoreHorizontal, FiZap,
 } from 'react-icons/fi';
 import { parseLabels, parseLinks, parseItems, labelTone, splitMentions, REMIND_OPTS, type Item } from '@/lib/taskx';
 import { MentionPop, applyMention, mentionState, type MState } from './Mention';
@@ -11,6 +12,7 @@ import type { M } from './Members';
 import type { Ev } from '@/lib/types';
 import Select from './Select';
 import DateField from './DateField';
+import { toast } from '@/lib/toast';
 
 const fmt = (s: number) => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const rnd = () => Math.random().toString(36).slice(2, 8);
@@ -43,6 +45,17 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
   const [tplName, setTplName] = useState('');
 
   const save = (n: Item[]) => patch(t.id, { checklist: JSON.stringify(n) });
+  const [aiBusy, setAiBusy] = useState(false);
+  // AI pecah tugas: tambahkan 3-7 langkah ke checklist (langkah lama dipertahankan)
+  const breakdown = async () => {
+    if (aiBusy) return; setAiBusy(true);
+    try {
+      const r = await fetch('/api/ai', { method: 'POST', body: JSON.stringify({ action: 'breakdown', taskId: t.id }) }); const d = await r.json().catch(() => ({}));
+      if (!r.ok) { toast.error(d.error || 'AI belum bisa memecah tugas ini.'); return; }
+      const add: Item[] = (d.steps || []).map((x: { text: string; minutes: number }) => ({ i: rnd(), t: `${x.text} (~${x.minutes} mnt)`.slice(0, 140), d: false }));
+      if (add.length) { save([...items, ...add]); toast.success(`${add.length} langkah ditambahkan ke checklist.`); }
+    } catch { toast.error('Koneksi bermasalah.'); } finally { setAiBusy(false); }
+  };
   const addItem = () => { if (!txt.trim()) return; save([...items, { i: rnd(), t: txt.trim(), d: false }]); setTxt(''); };
   const sendComment = () => { if (!cm.trim()) return; comment(t.id, cm); setCm(''); setMst(null); };
   const addLabel = (v = lbl) => { const l = v.replace(/[,#]/g, '').trim().slice(0, 20); if (!l) return; if (!labels.some((x) => x.toLowerCase() === l.toLowerCase()) && labels.length < 6) patch(t.id, { labels: [...labels, l].join(',') }); setLbl(''); };
@@ -238,7 +251,7 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
               {x.t}
               {(x.a || x.u) && (
                 <span className="ml-1.5 inline-flex flex-wrap items-center gap-1 align-middle">
-                  {x.a && <span className="rounded-full bg-moss/10 px-1.5 py-0.5 text-[10px] font-medium text-moss">{nameOf(x.a)}</span>}
+                  {x.a && <span className="rounded-full bg-moss/10 px-1.5 py-0.5 text-[10px] font-medium text-moss">{nameOf(x.a)}<UserBadge uid={x.a} /></span>}
                   {x.u && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${!x.d && x.u < today ? 'bg-rose-500/10 text-rose-500' : 'bg-ink/5 text-ink/60'}`}>{x.u.slice(8, 10)}/{x.u.slice(5, 7)}</span>}
                 </span>
               )}
@@ -269,6 +282,8 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
             enterKeyHint="done"
           />
         </div>
+
+        <button type="button" onClick={breakdown} disabled={aiBusy} className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1.5 text-xs text-moss transition hover:underline disabled:opacity-50"><FiZap size={13} />{aiBusy ? 'AI sedang memecah...' : 'Pecah jadi langkah dengan AI'}</button>
 
         <details className="group/tpl text-xs text-ink/70">
           <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg px-1 py-1.5 text-ink/60 transition hover:text-ink [&::-webkit-details-marker]:hidden">
@@ -338,14 +353,14 @@ export default function TaskCard({ t, team, ms, today, evs, tpls, me, nameOf, pa
                 </span>
                 <div className={`min-w-0 max-w-[85%] rounded-2xl px-3 py-2 text-sm ${e.userId === me ? 'rounded-tr-md bg-moss/10' : 'rounded-tl-md bg-ink/5'}`}>
                   <p className="flex items-center gap-2 text-[11px] text-ink/50">
-                    <b className="font-medium text-ink/70">{nameOf(e.userId)}</b>{when(e)}
+                    <b className="font-medium text-ink/70">{nameOf(e.userId)}<UserBadge uid={e.userId} /></b>{when(e)}
                     {e.userId === me && <button aria-label="Hapus komentar" className="ml-auto text-ink/40 transition hover:text-rose-500" onClick={() => delEv(e.id)}><FiX size={12} /></button>}
                   </p>
                   <p className="mt-0.5 break-words">{splitMentions(e.text, ms).map((x, k) => x.m ? <b key={k} className="rounded bg-moss/15 px-0.5 font-semibold text-moss">{x.s}</b> : <span key={k}>{x.s}</span>)}</p>
                 </div>
               </div>
             ) : (
-              <p key={e.id} className="a-fade px-1 text-center text-[11px] text-ink/50"><b className="font-medium">{nameOf(e.userId)}</b> {e.text} <span className="text-ink/35">{when(e)}</span></p>
+              <p key={e.id} className="a-fade px-1 text-center text-[11px] text-ink/50"><b className="font-medium">{nameOf(e.userId)}<UserBadge uid={e.userId} /></b> {e.text} <span className="text-ink/35">{when(e)}</span></p>
             ))}
           </div>
           <div className="relative flex gap-1.5">

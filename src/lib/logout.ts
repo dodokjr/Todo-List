@@ -1,3 +1,4 @@
+import { disablePush } from './pushclient';
 // Dipakai di browser: keluar dan bersihkan semua sisa data situs ini.
 const CHANNEL = 'sesi';
 
@@ -24,6 +25,7 @@ export async function leave() {
 
 /** Mengembalikan false bila server gagal (pengguna tetap di halaman). */
 export async function logoutAll() {
+  await disablePush(); // lepas langganan push perangkat ini selagi sesi masih berlaku
   const res = await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
   if (!res?.ok) return false;
   try { new BroadcastChannel(CHANNEL).postMessage('logout'); } catch {} // beri tahu tab lain

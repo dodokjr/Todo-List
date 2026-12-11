@@ -26,6 +26,7 @@ import FocusMode from './FocusMode';
 import AiPlanner from './AiPlanner';
 import DataTools from './DataTools';
 import { confetti } from '@/lib/confetti';
+import { parseQuick, quickPreview } from '@/lib/quickadd';
 import { labelTone, parseLabels } from '@/lib/taskx';
 import { RESYNC_EVENT } from './PresenceBeacon';
 import type { Ev } from '@/lib/types';
@@ -120,6 +121,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find, settings 
   const [col, setCol] = useState<string>(COLS[0][0]); // kolom aktif di mobile
   const [dir, setDir] = useState(1); // arah geser kolom di mobile
   const swipe = useRef<[number, number] | null>(null);
+  const pendingDel = useRef(new Map<string, ReturnType<typeof setTimeout>>()); // hapus yang menunggu "Urungkan"
   const searchRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const [visNow, setVisNow] = useState<'public' | 'private'>(ws.visibility === 'public' ? 'public' : 'private'); // visibilitas yang ditampilkan (langsung berubah saat diklik)
@@ -135,7 +137,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find, settings 
   const load = useCallback(async () => {
     try {
       const x = await fetch(url);
-      if (x.ok) setTasks(await x.json());
+      if (x.ok) { const all: T[] = await x.json(); setTasks(all.filter((t) => !pendingDel.current.has(t.id))); } // tugas yang sedang menunggu "Urungkan" tetap tersembunyi
       else if (x.status === 403) { toast.warning('Kamu tidak lagi menjadi anggota grup ini.'); gone(); }
     } catch {} // offline: biarkan data terakhir tampil, OfflineNotice sudah memberi tahu
   }, [url, gone]);
@@ -194,7 +196,12 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find, settings 
 
 
   // Semua isian wajib diisi; kalau ada yang kosong, request tidak dijalankan
-  const missing = [!title.trim() && 'judul', !due && 'tenggat', team && !as && 'penanggung jawab'].filter(Boolean) as string[];
+  // Tambah cepat: "rapat desain besok !tinggi #kerja @rina" mengisi tenggat, prioritas, label, dan penanggung jawab otomatis
+  const qa = parseQuick(title, localIso(new Date()), !due);
+  const qaAs = team && qa.mention ? ms.find((m) => { const n = m.name.toLowerCase(); return n === qa.mention.toLowerCase() || n.split(/\s+/)[0] === qa.mention.toLowerCase(); })?.userId || '' : '';
+  const effDue = due || qa.due; const effAs = as || qaAs;
+  const qaText = title.trim() ? quickPreview(qa) : '';
+  const missing = [!title.trim() && 'judul', !effDue && 'tenggat', team && !effAs && 'penanggung jawab'].filter(Boolean) as string[];
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     if (missing.length) {
@@ -204,28 +211,36 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find, settings 
       requestAnimationFrame(() => setShake(true)); // mulai ulang animasi getar
       return;
     }
-    // Ketik #label di judul untuk memberi label, mis. "Desain logo #branding #urgent"
-    const tags = [...title.matchAll(/(^|\s)#([\p{L}\p{N}_-]{1,20})/gu)].map((m) => m[2]);
-    const clean = title.replace(/(^|\s)#[\p{L}\p{N}_-]{1,20}/gu, ' ').replace(/\s+/g, ' ').trim() || title.trim();
-    const x = await fetch(url, { method: 'POST', body: JSON.stringify({ title: clean, priority: pr, due, assignee: team ? as : me, labels: tags }) });
+    const clean = qa.mention && !qaAs ? `${qa.title} @${qa.mention}` : qa.title; // @nama yang tidak cocok dengan anggota tetap di judul
+    const tags = qa.labels;
+    const x = await fetch(url, { method: 'POST', body: JSON.stringify({ title: clean, priority: qa.priority || pr, due: effDue, assignee: team ? effAs : me, labels: tags }) });
     if (!x.ok) { const m = (await x.json().catch(() => ({}))).error || 'Gagal menambah tugas'; setErr(m); toast.error(m); return; }
     toast.success('Tugas ditambahkan.');
     setErr(''); setTitle(''); setDue(''); setAs(''); setTried(false); setShake(false); load();
   };
   const failed = () => { toast.error('Perubahan gagal disimpan. Data dimuat ulang.'); load(); };
   const patch = (id: string, p: Partial<T>) => {
-    if (p.status === 'done' && tasks.find((x) => x.id === id)?.status !== 'done') confetti(); // rayakan tugas selesai
+    const finishing = p.status === 'done' && tasks.find((x) => x.id === id)?.status !== 'done';
     setTasks((t) => t.map((x) => (x.id === id ? { ...x, ...p } : x)));
-    fetch('/api/tasks/' + id, { method: 'PATCH', body: JSON.stringify(p) }).then((r) => { if (!r.ok) failed(); }).catch(failed);
+    fetch('/api/tasks/' + id, { method: 'PATCH', body: JSON.stringify(p) }).then(async (r) => {
+      if (r.status === 409) { toast.warning((await r.json().catch(() => ({}))).error || 'Tugas ini masih menunggu prasyaratnya.'); load(); return; } // diblokir Task Dependency: kembalikan kartu
+      if (!r.ok) { failed(); return; }
+      if (finishing) confetti(); // rayakan tugas selesai, hanya bila server menerima
+    }).catch(failed);
   };
-  // Animasi keluar dulu, baru dihapus dari state
+  // Hapus dengan "Urungkan": kartu hilang dulu, permintaan DELETE baru dikirim setelah 6 detik
+  const sendDel = useCallback((id: string, keepalive = false) => { pendingDel.current.delete(id); return fetch('/api/tasks/' + id, { method: 'DELETE', keepalive }); }, []);
+  useEffect(() => { const m = pendingDel.current; const flush = () => { for (const [id, h] of m) { clearTimeout(h); sendDel(id, true).catch(() => {}); } }; window.addEventListener('pagehide', flush); return () => { window.removeEventListener('pagehide', flush); flush(); }; }, [sendDel]); // pindah halaman/tutup tab: hapus sekarang
   const del = (id: string) => {
+    const snap = tasks.find((x) => x.id === id);
     setLeaving((l) => [...l, id]);
-    setTimeout(() => {
-      setTasks((t) => t.filter((x) => x.id !== id));
-      setLeaving((l) => l.filter((x) => x !== id));
-    }, 220);
-    fetch('/api/tasks/' + id, { method: 'DELETE' }).then((r) => { if (!r.ok) failed(); }).catch(failed);
+    setTimeout(() => { setTasks((t) => t.filter((x) => x.id !== id)); setLeaving((l) => l.filter((x) => x !== id)); }, 220);
+    const h = setTimeout(() => { sendDel(id).then((r) => { if (!r.ok) failed(); }).catch(failed); }, 6000);
+    pendingDel.current.set(id, h);
+    toast.undo(`"${(snap?.title || 'Tugas').slice(0, 40)}" dihapus.`, () => {
+      const hh = pendingDel.current.get(id); if (!hh) return; clearTimeout(hh); pendingDel.current.delete(id);
+      if (snap) setTasks((t) => (t.some((x) => x.id === id) ? t : [...t, snap])); else load();
+    });
   };
   const timer = async (id: string, action: 'start' | 'stop') => {
     try { await fetch(`/api/tasks/${id}/timer`, { method: 'POST', body: JSON.stringify({ action }) }); } catch { toast.error('Koneksi bermasalah.'); }
@@ -447,7 +462,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find, settings 
             ref={titleRef}
             aria-invalid={tried && !title.trim() ? true : undefined}
             className={`w-full min-w-0 rounded-xl bg-transparent px-3 py-2.5 text-base outline-none transition-shadow placeholder:text-ink/40 sm:pr-10 sm:text-[15px] ${tried && !title.trim() ? 'ring-1 ring-rose-500/60' : ''}`}
-            placeholder="Tambah tugas baru... (#label)"
+            placeholder="Tambah tugas... mis. rapat besok !tinggi #kerja"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
@@ -478,6 +493,7 @@ export default function Board({ ws, init, me, isAdmin, view: v0, find, settings 
         <button className="group col-span-2 flex items-center justify-center gap-1.5 rounded-xl bg-moss px-4 py-3 text-sm font-medium text-white shadow-md shadow-moss/20 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-moss/30 active:scale-[0.97] sm:col-span-1 sm:py-2.5">
           <FiPlus className="transition-transform duration-300 group-hover:rotate-90" />Tambah
         </button>
+        {qaText && <p className="col-span-2 px-3 text-xs text-moss sm:basis-full" aria-live="polite">Terbaca otomatis: {qaText}</p>}
       </form>}
       {taskView && tried && missing.length > 0 && (
         <p role="alert" className="a-rise -mt-3 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-500">Lengkapi dulu: {missing.join(', ')}.</p>

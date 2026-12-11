@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { FiBell, FiClock, FiMessageCircle, FiMoon, FiVolume2 } from 'react-icons/fi';
 import { askDesktop, desktopSupported, getPrefs, isQuiet, playSound, registerSW, setPrefs, testDesktop, unlockSound, type NotifyPrefs, type SoundKind } from '@/lib/sound';
 import { toast } from '@/lib/toast';
+import { disablePush, enablePush, pushState, type PushState } from '@/lib/pushclient';
 
 function Switch({ on, onChange, label, desc }: { on: boolean; onChange: (v: boolean) => void; label: string; desc?: string }) {
   return (
@@ -24,6 +25,8 @@ const TESTS: [SoundKind, string, typeof FiBell][] = [['chat', 'Chat', FiMessageC
 export default function NotifySettings() {
   const [p, setP] = useState<NotifyPrefs | null>(null);
   const [perm, setPerm] = useState<string>('default');
+  const [push, setPush] = useState<PushState | null>(null); const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => { pushState().then(setPush).catch(() => setPush('unsupported')); }, []);
   useEffect(() => { setP(getPrefs()); setPerm(desktopSupported() ? Notification.permission : 'unsupported'); }, []);
   if (!p) return <div className="h-40" aria-hidden />;
   const set = (x: Partial<NotifyPrefs>) => setP(setPrefs(x));
@@ -34,6 +37,16 @@ export default function NotifySettings() {
     else if (r === 'unsupported') toast.warning('Browser ini tidak mendukung notifikasi sistem.');
     else toast.warning('Izin notifikasi ditolak. Aktifkan lewat pengaturan situs di browser.');
   };
+  // Push: notifikasi sampai walau TodoFlow ditutup (butuh kunci VAPID di server)
+  const togglePush = async (v: boolean) => {
+    if (pushBusy) return; setPushBusy(true);
+    try {
+      if (v) { const r = await enablePush(); if (r.ok) toast.success('Push aktif di perangkat ini.'); else toast.warning(r.error || 'Gagal mengaktifkan push.'); }
+      else { await disablePush(); toast.success('Push dimatikan di perangkat ini.'); }
+      setPush(await pushState());
+    } finally { setPushBusy(false); }
+  };
+  const pushDesc = push === 'unavailable' ? 'Belum diaktifkan oleh admin server (butuh kunci VAPID).' : push === 'denied' ? 'Diblokir oleh browser. Ubah lewat pengaturan situs.' : push === 'unsupported' ? 'Tidak didukung browser ini (di iPhone, pasang TodoFlow ke Layar Utama dulu).' : 'Tugas baru, mention, pesan, dan pengingat tenggat sampai walau aplikasi ditutup. Hanya untuk perangkat ini.';
   return (
     <div className="divide-y divide-ink/10">
       <Switch on={p.sound} onChange={(v) => { unlockSound(); set({ sound: v }); if (v) playSound('chat', true); }} label="Suara notifikasi" desc="Chat, permintaan teman, alert, dan pengingat tenggat." />
@@ -71,6 +84,7 @@ export default function NotifySettings() {
       </div>
       <Switch on={p.deadline} onChange={(v) => set({ deadline: v })} label="Pengingat tenggat" desc="Tugasmu yang terlambat, jatuh tempo hari ini, atau besok. Dicek saat aplikasi dibuka dan tiap 10 menit." />
       <Switch on={p.desktop && perm === 'granted'} onChange={desktop} label="Notifikasi browser" desc={perm === 'denied' ? 'Diblokir oleh browser. Ubah lewat pengaturan situs.' : perm === 'unsupported' ? 'Tidak didukung browser ini.' : 'Muncul saat tab di latar belakang (aplikasi harus masih terbuka).'} />
+      {push && <div className={push === 'unavailable' || push === 'unsupported' || push === 'denied' || pushBusy ? 'pointer-events-none opacity-60' : ''}><Switch on={push === 'on'} onChange={togglePush} label="Push saat aplikasi ditutup" desc={pushDesc} /></div>}
       {p.desktop && perm === 'granted' && (
         <div className="py-3">
           <button type="button" onClick={() => { registerSW(); testDesktop(); }} className="flex items-center gap-1.5 rounded-xl bg-moss/10 px-3 py-1.5 text-xs font-medium text-moss transition hover:bg-moss/20 active:scale-95"><FiBell size={14} />Tes notifikasi browser</button>

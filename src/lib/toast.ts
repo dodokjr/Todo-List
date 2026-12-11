@@ -5,6 +5,7 @@ export type ToastType = 'success' | 'warning' | 'error' | 'info' | 'chat';
 export type ToastDetail = {
   type: ToastType; message: string; title?: string;
   sender?: string; href?: string; group?: string; key?: string; // khusus type 'chat'
+  action?: { label: string; run: () => void }; life?: number; // tombol aksi (mis. Urungkan) dan lama tampil (ms)
 };
 export const TOAST_EVENT = 'tf-toast';
 
@@ -23,7 +24,9 @@ export type ChatToast = {
   key?: string;     // id pesan, mencegah alert ganda untuk pesan yang sama
 };
 
+// toast.undo('Tugas dihapus.', () => pulihkan()) : tampil ~6 detik dengan tombol "Urungkan"
 export const toast = {
+  undo: (message: string, run: () => void, label = 'Urungkan') => send({ type: 'info', message, title: 'Dihapus', action: { label, run }, life: 6000 }),
   success: fire('success'),
   warning: fire('warning'),
   error: fire('error'),

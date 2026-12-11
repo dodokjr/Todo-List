@@ -1,4 +1,5 @@
 'use client';
+import { preview } from '@/lib/stickers';
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from '@/lib/toast';
@@ -83,7 +84,7 @@ export default function NotifyCenter({ uid }: { uid: string }) {
         else if (d.startsWith('dm+')) {
           const m = JSON.parse(d.slice(3)); if (m.from === uid) return;
           if (!document.hidden && document.body.dataset.chat === m.contactId) { playSound('soft'); return; } // percakapan sedang dibuka
-          const text = String(m.text).slice(0, 120);
+          const text = preview(String(m.text)).slice(0, 120);
           const href = `/dashboard/chat?c=${m.contactId}&t=${Date.now()}`;
           addNotif(uid, { id: 'dm:' + m.id, kind: 'chat', title: m.name, body: text, href: `/dashboard/chat?c=${m.contactId}`, group: 'dm:' + m.contactId });
           if (!allows('chat')) return; // kategori dimatikan: hanya tercatat di riwayat
@@ -92,7 +93,7 @@ export default function NotifyCenter({ uid }: { uid: string }) {
         } else if (d.startsWith('gchat+')) {
           const m = JSON.parse(d.slice(6)); if (m.userId === uid) return;
           if (!m.mention && !document.hidden && document.body.dataset.gchat === m.wid) { playSound('soft'); return; } // chat grup ini sedang dibuka
-          const text = (m.mention ? '@ ' : '') + String(m.text).slice(0, 120); // m.mention: kamu di-@mention di pesan ini
+          const text = (m.mention ? '@ ' : '') + preview(String(m.text)).slice(0, 120); // m.mention: kamu di-@mention di pesan ini
           addNotif(uid, { id: 'g:' + m.id, kind: 'group', title: m.mention ? `${m.name} menyebutmu · ${m.wsName}` : `${m.name} · ${m.wsName}`, body: text, href: `/dashboard/${m.wid}?view=chat`, group: 'g:' + m.wid });
           if (!allows('group')) return;
           toast.chat({ sender: m.name, message: text, title: `Chat grup · ${m.wsName}`, href: `/dashboard/${m.wid}?view=chat`, group: 'g:' + m.wid, key: m.id });

@@ -10,7 +10,7 @@ const cols: Record<string, string[]> = {
   messages: ['id', 'workspaceId', 'userId', 'text', 'createdAt', 'reacts', 'replyTo'], // reacts, replyTo: tambah 2 header baru di kolom F, G tab messages; // tab baru: chat grup
   requests: ['id', 'workspaceId', 'userId', 'createdAt'], // tab baru: permintaan gabung grup privat
   contacts: ['id', 'userA', 'userB', 'status', 'createdAt', 'seenA', 'seenB'], // tab baru: teman (tambah lewat ID pengguna)
-  dms: ['id', 'contactId', 'from', 'to', 'text', 'createdAt'], // tab baru: chat pribadi
+  dms: ['id', 'contactId', 'from', 'to', 'text', 'createdAt', 'reacts', 'replyTo'], // tab baru: chat pribadi; reacts, replyTo: tambah 2 header baru di kolom G, H tab dms
   alerts: ['id', 'kind', 'title', 'message', 'target', 'daily', 'createdAt', 'expiresAt'], // tab baru: alert dari developer
   updates: ['id', 'version', 'title', 'items', 'createdAt'], // tab baru: catatan pembaruan (changelog) dari developer
 };
@@ -81,7 +81,7 @@ export const sheetsStore: Store = {
   updateContact: (id, p) => upd('contacts', byId(id), p), deleteContact: (id) => del('contacts', byId(id)),
   addDM: (m) => add('dms', m), listDMs: async (cid, limit = 100) => (await all<DM>('dms')).filter((m) => m.contactId === cid).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-limit),
   dmsOf: async (u) => (await all<DM>('dms')).filter((m) => m.from === u || m.to === u).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-  dmById: (id) => find<DM>('dms', (m) => m.id === id), deleteDM: (id) => del('dms', byId(id)), deleteDMsOf: (cid) => del('dms', (r) => r.contactId === cid),
+  dmById: (id) => find<DM>('dms', (m) => m.id === id), updateDM: (id, p) => upd('dms', byId(id), p), deleteDM: (id) => del('dms', byId(id)), deleteDMsOf: (cid) => del('dms', (r) => r.contactId === cid),
   isMember: async (w, u) => (await all<Member>('members')).some((m) => m.workspaceId === w && m.userId === u),
   listTasks: async (w) => (await all<Task>('tasks')).filter((t) => t.workspaceId === w),
   taskById: (id) => find<Task>('tasks', (t) => t.id === id),

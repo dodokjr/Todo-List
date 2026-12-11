@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import { FiZap } from 'react-icons/fi';
 import type { Badge } from '@/lib/streak';
+import ReviveQuiz from './ReviveQuiz';
 
-type S = { current: number; best: number; week: number; today: number; total: number; last14: { day: string; n: number }[]; badges: Badge[] };
+type S = { current: number; best: number; week: number; today: number; total: number; last14: { day: string; n: number; revived?: boolean }[]; badges: Badge[]; revive?: { streak: number; tries: number } | null };
 
 const HARI = ['M', 'S', 'S', 'R', 'K', 'J', 'S'];
 const dayInfo = (day: string) => {
@@ -14,6 +15,7 @@ const dayInfo = (day: string) => {
 // Streak harian, 14 hari terakhir, dan lencana. Dihitung dari log penyelesaian tugas di semua folder.
 export default function StreakCard({ compact = false }: { compact?: boolean }) {
   const [s, setS] = useState<S | null>(null);
+  const [quiz, setQuiz] = useState(0); // streak yang sedang dihidupkan (0 = kuis tertutup)
   useEffect(() => {
     let off = false;
     fetch('/api/stats').then((r) => (r.ok ? r.json() : null)).then((d) => { if (!off && d) setS(d); }).catch(() => {});
@@ -42,6 +44,14 @@ export default function StreakCard({ compact = false }: { compact?: boolean }) {
         </div>
       </div>
 
+      {s.revive && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent/10 px-3 py-2.5">
+          <p className="text-sm">Streak {s.revive.streak} hari putus.</p>
+          <button onClick={() => setQuiz(s.revive!.streak)} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">Hidupkan lewat kuis</button>
+        </div>
+      )}
+      {quiz > 0 && <ReviveQuiz streak={quiz} onRevived={setS} onClose={() => { setQuiz(0); fetch('/api/stats').then((r) => (r.ok ? r.json() : null)).then((d) => d && setS(d)).catch(() => {}); }} />}
+
       <dl className="mt-4 grid grid-cols-3 gap-2">
         {stats.map(([k, v, u]) => (
           <div key={k} className="min-w-0 rounded-xl bg-ink/[0.04] px-3 py-2.5">
@@ -61,10 +71,10 @@ export default function StreakCard({ compact = false }: { compact?: boolean }) {
             const { letter, label } = dayInfo(d.day);
             const last = i === s.last14.length - 1;
             return (
-              <div key={d.day} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${label}: ${d.n} tugas`}>
+              <div key={d.day} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={d.revived ? `${label}: dihidupkan lewat kuis` : `${label}: ${d.n} tugas`}>
                 <span
                   style={{ height: `${d.n ? Math.max(14, (d.n / max) * 100) : 8}%` }}
-                  className={`w-full rounded-md transition-all duration-300 ${d.n ? 'bg-moss group-hover:brightness-110' : 'bg-ink/10'} ${last ? 'ring-2 ring-moss/30 ring-offset-1 ring-offset-card' : ''}`}
+                  className={`w-full rounded-md transition-all duration-300 ${d.n ? 'bg-moss group-hover:brightness-110' : d.revived ? 'bg-accent/60' : 'bg-ink/10'} ${last ? 'ring-2 ring-moss/30 ring-offset-1 ring-offset-card' : ''}`}
                 />
                 {letter && <span className={`hidden text-[10px] leading-none sm:block ${last ? 'font-medium text-moss' : 'text-ink/40'}`}>{letter}</span>}
               </div>

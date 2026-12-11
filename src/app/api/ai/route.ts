@@ -38,6 +38,22 @@ Balas HANYA JSON: {"tasks":[{"title":"maks 80 karakter","priority":"low|med|high
       if (!tasks.length) return err('AI tidak menghasilkan tugas. Coba perjelas tujuannya.', 502);
       return NextResponse.json({ tasks });
     }
+    if (b.action === 'breakdown') {
+      // Pecah satu tugas menjadi 3-7 langkah checklist (dengan perkiraan menit)
+      const t = await db.taskById(String(b.taskId || '')); if (!t || !(await db.isMember(t.workspaceId, u))) return err('Dilarang', 403);
+      const have = (() => { try { return (JSON.parse(t.checklist || '[]') as any[]).map((x) => String(x?.t || '')).filter(Boolean).slice(0, 20); } catch { return []; } })();
+      const out = await gemini(`Hari ini ${today}. Pecah tugas berikut menjadi 3 sampai 7 langkah kecil yang konkret, berurutan, dan bisa dicentang. Jangan ulangi langkah yang sudah ada.
+<data>
+Judul: ${t.title.replace(/[<>]/g, '')}
+Prioritas: ${t.priority}; tenggat: ${t.due || '-'}
+Langkah yang sudah ada: ${have.join('; ').replace(/[<>]/g, '') || '(belum ada)'}
+</data>
+Balas HANYA JSON: {"steps":[{"text":"maks 90 karakter, diawali kata kerja","minutes":perkiraan menit 5-240}]}`, { json: true, system: SYS, temperature: 0.4, maxTokens: 1200, feature: 'breakdown', user: u });
+      const d = parseJson<{ steps?: any[] }>(out);
+      const steps = (Array.isArray(d?.steps) ? d!.steps! : []).slice(0, 7).map((x) => ({ text: String(x?.text || '').trim().slice(0, 90), minutes: Math.min(240, Math.max(5, Math.round(Number(x?.minutes) || 0))) })).filter((x) => x.text);
+      if (!steps.length) return err('AI tidak menghasilkan langkah. Coba perjelas judul tugasnya.', 502);
+      return NextResponse.json({ steps });
+    }
     if (b.action === 'summarize') {
       const wid = String(b.wid); if (!(await db.isMember(wid, u))) return err('Dilarang', 403);
       const msgs = await db.listMessages(wid, 80); if (msgs.length < 3) return err('Belum cukup pesan untuk diringkas.');

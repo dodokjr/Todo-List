@@ -1,4 +1,5 @@
 'use client';
+import UserBadge from '@/components/UserBadge';
 import { FiAlertCircle, FiClock, FiUsers } from 'react-icons/fi';
 import type { Ev } from '@/lib/types';
 import type { M } from './Members';
@@ -47,7 +48,7 @@ export default function Workload({ tasks, ms, events, today, me, onPick }: { tas
             <button key={r.id || 'none'} onClick={() => onPick?.(r.id)} style={{ animationDelay: `${i * 50}ms` }} className="a-rise space-y-2.5 rounded-2xl bg-card p-4 text-left ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99]" title="Klik untuk memfilter papan ke tugas ini">
               <div className="flex items-center gap-2.5">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-moss/10 text-xs font-semibold text-moss">{r.name.trim()[0]?.toUpperCase() ?? '?'}</span>
-                <span className="min-w-0 flex-1 truncate font-medium">{r.name}{r.id === me && <span className="ml-1.5 text-xs font-normal text-ink/40">(kamu)</span>}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{r.name}<UserBadge uid={r.id} />{r.id === me && <span className="ml-1.5 text-xs font-normal text-ink/40">(kamu)</span>}</span>
                 {heavy && <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-500">Padat</span>}
                 <span className="font-mono text-xl font-semibold tabular-nums">{r.n}</span>
               </div>

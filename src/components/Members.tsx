@@ -1,4 +1,5 @@
 'use client';
+import UserBadge from '@/components/UserBadge';
 import { useEffect, useState } from 'react';
 import { toast } from '@/lib/toast';
 import { Dot, Status, useTick } from './Presence';
@@ -91,7 +92,7 @@ export default function Members({ wid, me, isAdmin, ms, onGone }: { wid: string;
                 <li key={r.id} className="a-rise flex items-center gap-2.5 rounded-xl bg-card p-2 text-sm ring-1 ring-ink/10">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-amber-500/15 text-sm font-semibold text-amber-600 dark:text-amber-300" aria-hidden>{r.name.trim()[0]?.toUpperCase() ?? '?'}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{r.name}</p>
+                    <p className="flex items-center font-medium"><span className="truncate">{r.name}</span><UserBadge uid={r.userId} /></p>
                     <p className="truncate text-xs text-ink/50">{r.email}</p>
                   </div>
                   <button disabled={busy === 'r' + r.id} onClick={() => decide(r, 'approve')} aria-label={`Terima ${r.name}`} title="Terima" className={`${iconBtn} w-9 bg-moss/10 px-0 text-moss hover:bg-moss/20`}><FiCheck size={16} /></button>
@@ -125,6 +126,7 @@ export default function Members({ wid, me, isAdmin, ms, onGone }: { wid: string;
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium" title={m.email}>
                     {m.name}
+                    <UserBadge uid={m.userId} />
                     {self && <span className="font-normal text-ink/50"> (kamu)</span>}
                   </p>
                   <p className={`mt-0.5 flex items-center gap-1 text-xs transition-colors ${admin ? 'text-moss' : 'text-ink/50'}`}>

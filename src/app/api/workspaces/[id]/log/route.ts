@@ -11,7 +11,7 @@ const err = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s 
 type P = { params: { id: string } };
 async function who(id: string) { const u = await getUid(); return u && (await db.isMember(id, u)) ? u : null; }
 // Catatan punya rute sendiri (/notes) supaya log tetap ringan. Kebiasaan bersifat pribadi: hanya dikirim ke pemiliknya
-async function _GET(_: Request, { params }: P) { const u = await who(params.id); if (!u) return err('Dilarang', 403); return NextResponse.json((await db.listEvents(params.id)).filter((e) => e.type !== 'note' && (!(e.type === 'habit' || e.type === 'habitlog') || e.userId === u))); }
+async function _GET(_: Request, { params }: P) { const u = await who(params.id); if (!u) return err('Dilarang', 403); return NextResponse.json((await db.listEvents(params.id)).filter((e) => e.type !== 'note' && e.type !== 'trash' && (!(e.type === 'habit' || e.type === 'habitlog') || e.userId === u))); }
 // Tambah komentar ({taskId,text}) atau template checklist ({kind:'template',text,data})
 async function _POST(req: Request, { params }: P) {
   const u = await who(params.id); if (!u) return err('Dilarang', 403);

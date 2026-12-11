@@ -1,3 +1,4 @@
+import { sendPush } from '@/lib/push';
 import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
@@ -46,6 +47,7 @@ async function _POST(req: Request) {
   await db.addDM(m); const out = dmView(m, DEV_NAME);
   await db.updateContact(c.id, { seenB: m.createdAt }); // membalas = percakapan dianggap sudah dibaca
   ping(c.userA, 'typing', { contactId: c.id, on: false }); ping(c.userA, 'dm', out);
+  await sendPush(c.userA, { title: DEV_NAME, body: text, href: '/dashboard/chat?c=dev', tag: `dm-${c.id}` });
   return NextResponse.json(out);
 }
 // PATCH {contactId}: tandai sudah dibaca (pengguna melihat centang biru)

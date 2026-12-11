@@ -102,6 +102,7 @@ export const firestoreStore: Store = {
     }
   },
   dmById: (id) => get<DM>('dms', id),
+  updateDM: async (id, p) => { await col('dms').doc(id).update(p as any); },
   deleteDM: async (id) => { await col('dms').doc(id).delete(); },
   deleteDMsOf: (cid) => wipe(col('dms').where('contactId', '==', cid)),
   listTasks: async (w) => (await list<Task>(col('tasks').where('workspaceId', '==', w))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),

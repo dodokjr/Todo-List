@@ -1,21 +1,25 @@
 'use client';
+import UserBadge from '@/components/UserBadge';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { FiArrowLeft, FiCheck, FiChevronDown, FiCopy, FiImage, FiLock, FiMessageCircle, FiSearch, FiSend, FiSlash, FiTrash2, FiUpload, FiUserMinus, FiUserPlus, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiCheck, FiChevronDown, FiCopy, FiCornerUpLeft, FiSmile, FiImage, FiLock, FiMessageCircle, FiSearch, FiSend, FiSlash, FiTrash2, FiUpload, FiUserMinus, FiUserPlus, FiX } from 'react-icons/fi';
 import { toast } from '@/lib/toast';
 import { ago } from '@/lib/ago';
 import { Dot, Status, useTick } from '@/components/Presence';
 import { INBOX_EVENT, RESYNC_EVENT } from '@/components/PresenceBeacon';
 import { everyVisible } from '@/lib/visible';
+import EmojiPicker from '@/components/EmojiPicker';
+import { stickerOf, stickerText, preview } from '@/lib/stickers';
 
 type Friend = { pinned?: boolean; contactId: string; userId: string; name: string; online: boolean; lastSeen: string; peerSeen?: string; unread: number; last: { text: string; createdAt: string; mine: boolean } | null };
 type Pend = { contactId: string; userId: string; name: string; createdAt: string };
 type Data = { me: { id: string; name: string }; friends: Friend[]; incoming: Pend[]; outgoing: Pend[] };
 // pending: pesan baru yang belum dikonfirmasi server (tampil langsung, jam kecil) atau gagal (bisa dicoba lagi). cid: id lokal agar elemen tidak dibuat ulang saat id server datang.
-type Msg = { id: string; contactId: string; from: string; to: string; name: string; text: string; createdAt: string; pending?: 'sending' | 'failed'; cid?: string; deleted?: boolean };
+type Msg = { id: string; contactId: string; from: string; to: string; name: string; text: string; createdAt: string; pending?: 'sending' | 'failed'; cid?: string; deleted?: boolean; reacts?: Record<string, string[]>; replyTo?: string };
 // Latar belakang chat: pilihan disimpan di perangkat ini (localStorage). 'default' = tampilan bawaan; 'img' = gambar sendiri (diperkecil dulu).
 type Bg = { id: string; img?: string };
 const BG_LS = 'tf-chat-bg-v1';
+const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const BGS: { id: string; label: string; css: string }[] = [
   { id: 'sage', label: 'Hijau', css: 'linear-gradient(160deg,#e3efe7,#cfe3d8)' },
   { id: 'sky', label: 'Langit', css: 'linear-gradient(160deg,#e0eefb,#cfe0f7)' },
@@ -80,6 +84,9 @@ export default function ChatHub() {
   const [active, setActive] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [text, setText] = useState('');
+  const [reply, setReply] = useState<Msg | null>(null); // pesan yang sedang dibalas
+  const [pick, setPick] = useState<string | null>(null); // id pesan yang pemilih reaksinya terbuka
+  const [emojiOpen, setEmojiOpen] = useState(false); // pemilih emoji/stiker di kolom pesan
   const [uid, setUid] = useState(''); const [adding, setAdding] = useState(false);
   const [q, setQ] = useState(''); const [addOpen, setAddOpen] = useState(false); const [atBottom, setAtBottom] = useState(true);
   const [tab, setTab] = useState<'all' | 'unread'>('all'); const [sendTick, setSendTick] = useState(0); // sendTick: memicu animasi ikon kirim
@@ -159,6 +166,7 @@ export default function ChatHub() {
 
   // Buka percakapan: muat riwayat lalu tandai terbaca
   useEffect(() => {
+    setReply(null); setPick(null); setEmojiOpen(false);
     if (!active) { setMsgs(null); return; }
     let off = false; setMsgs(null); stick.current = true;
     fetch(`/api/chat/thread/${active}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])).then((d) => { if (!off) { setMsgs(d); markSeen(active); } }).catch(() => { if (!off) { setMsgs([]); toast.error('Gagal memuat chat.'); } });
@@ -178,10 +186,11 @@ export default function ChatHub() {
           if (viewing) { add(m); if (!mineMsg) markSeen(m.contactId); }
           // Sidebar diperbarui langsung dari pesan ini (tanpa menunggu muat ulang seluruh daftar); muat ulang hanya bila temannya belum dikenal
           const known = !!dataRef.current?.friends.some((f) => f.contactId === m.contactId);
-          if (known) setData((v) => v && { ...v, friends: v.friends.map((f) => (f.contactId === m.contactId ? { ...f, last: { text: m.text, createdAt: m.createdAt, mine: mineMsg }, unread: mineMsg || (viewing && !document.hidden) ? f.unread : f.unread + 1 } : f)).sort(byLast) });
+          if (known) setData((v) => v && { ...v, friends: v.friends.map((f) => (f.contactId === m.contactId ? { ...f, last: { text: preview(m.text), createdAt: m.createdAt, mine: mineMsg }, unread: mineMsg || (viewing && !document.hidden) ? f.unread : f.unread + 1 } : f)).sort(byLast) });
           else refresh();
         }
-        else if (d.startsWith('dmx+')) { const x = JSON.parse(d.slice(4)); if (x.contactId === activeRef.current) setMsgs((l) => l && l.map((m) => (m.id === x.id ? { ...m, deleted: true, text: '' } : m))); refresh(); }
+        else if (d.startsWith('dmx+')) { const x = JSON.parse(d.slice(4)); if (x.contactId === activeRef.current) setMsgs((l) => l && l.map((m) => (m.id === x.id ? { ...m, deleted: true, text: '', reacts: {} } : m))); refresh(); }
+        else if (d.startsWith('dmr+')) { const x = JSON.parse(d.slice(4)); if (x.contactId === activeRef.current) setMsgs((l) => l && l.map((m) => (m.id === x.id ? { ...m, reacts: x.reacts } : m))); }
         else if (d.startsWith('contacts') || d.startsWith('seen') || d === 'pres') refresh();
       } catch {}
     };
@@ -228,17 +237,36 @@ export default function ChatHub() {
   const markFailed = (id: string) => setMsgs((l) => l && l.map((x) => (x.id === id ? { ...x, pending: 'failed' } : x)));
   const post = useCallback(async (tmp: Msg) => {
     try {
-      const r = await fetch(`/api/chat/thread/${tmp.contactId}`, json('POST', { text: tmp.text })); const d = await r.json().catch(() => ({}));
+      const r = await fetch(`/api/chat/thread/${tmp.contactId}`, json('POST', { text: tmp.text, replyTo: tmp.replyTo || undefined })); const d = await r.json().catch(() => ({}));
       if (r.ok) setMsgs((l) => l && (l.some((x) => x.id === d.id) ? l.filter((x) => x.id !== tmp.id) : l.map((x) => (x.id === tmp.id ? { ...d, cid: x.cid || x.id } : x))));
       else { markFailed(tmp.id); toast.error(d.error || 'Gagal mengirim pesan.'); }
     } catch { markFailed(tmp.id); toast.error('Koneksi bermasalah. Ketuk "Coba lagi" pada pesan.'); }
   }, []);
-  function send(e?: FormEvent) {
-    e?.preventDefault(); const t = text.trim(); if (!t || !active || !data) return;
-    const tmp: Msg = { id: 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), contactId: active, from: data.me.id, to: friend?.userId || '', name: data.me.name, text: t, createdAt: new Date().toISOString(), pending: 'sending' };
-    stick.current = true; setText(''); lastTy.current = 0; setSendTick((n) => n + 1);
+  function sendText(t: string) {
+    if (!t || !active || !data) return;
+    const tmp: Msg = { id: 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), contactId: active, from: data.me.id, to: friend?.userId || '', name: data.me.name, text: t, createdAt: new Date().toISOString(), replyTo: reply && !reply.pending ? reply.id : '', pending: 'sending' };
+    stick.current = true; setReply(null); setEmojiOpen(false); lastTy.current = 0; setSendTick((n) => n + 1);
     setMsgs((l) => (l ? [...l, tmp] : l)); post(tmp);
   }
+  function send(e?: FormEvent) { e?.preventDefault(); const t = text.trim(); if (!t) return; setText(''); sendText(t); }
+  const sendSticker = (url: string) => sendText(stickerText(url));
+  const insertEmoji = (e: string) => { // sisipkan emoji di posisi kursor
+    const el = ta.current; const a = el?.selectionStart ?? text.length, b = el?.selectionEnd ?? text.length;
+    const v = (text.slice(0, a) + e + text.slice(b)).slice(0, 1000); setText(v);
+    requestAnimationFrame(() => { if (el) { el.focus(); const c = Math.min(a + e.length, v.length); el.setSelectionRange(c, c); } });
+  };
+  // Reaksi emoji pada pesan (menekan emoji yang sama lagi membatalkannya); optimistis, dikembalikan bila gagal
+  const react = async (m: Msg, emoji: string) => {
+    setPick(null); if (m.pending || m.deleted || !data) return; const me = data.me.id;
+    const had = (m.reacts?.[emoji] || []).includes(me);
+    const upd = (r: Record<string, string[]> | undefined, on: boolean) => { const o = { ...(r || {}) }; const set = new Set(o[emoji] || []); if (on) set.add(me); else set.delete(me); if (set.size) o[emoji] = [...set]; else delete o[emoji]; return o; };
+    setMsgs((l) => l && l.map((x) => (x.id === m.id ? { ...x, reacts: upd(x.reacts, !had) } : x)));
+    try {
+      const r = await fetch(`/api/chat/thread/${m.contactId}`, json('PATCH', { id: m.id, emoji })); const d = await r.json().catch(() => ({}));
+      if (r.ok && d.reacts) setMsgs((l) => l && l.map((x) => (x.id === m.id ? { ...x, reacts: d.reacts } : x))); else throw new Error(d.error || '');
+    } catch (e: any) { setMsgs((l) => l && l.map((x) => (x.id === m.id ? { ...x, reacts: upd(x.reacts, had) } : x))); toast.error(e?.message || 'Reaksi gagal dikirim.'); }
+  };
+  const byId = (id?: string) => (id ? msgs?.find((x) => x.id === id) : undefined);
   const retry = (m: Msg) => { setMsgs((l) => l && l.map((x) => (x.id === m.id ? { ...x, pending: 'sending' } : x))); post({ ...m, pending: 'sending' }); };
   // Beri tahu lawan bicara bahwa kamu sedang mengetik (maksimal sekali per 2,5 detik); berhenti saat kolom dikosongkan
   const onType = (v: string) => {
@@ -246,7 +274,7 @@ export default function ChatHub() {
     const ping = (on: boolean) => fetch('/api/chat/typing', json('POST', { contactId: active, typing: on })).catch(() => {});
     if (v.trim()) { if (now - lastTy.current > 2500) { lastTy.current = now; ping(true); } } else if (lastTy.current) { lastTy.current = 0; ping(false); }
   };
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } };
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Escape' && (reply || emojiOpen)) { setReply(null); setEmojiOpen(false); return; } if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } };
   async function del(m: Msg) {
     if (m.pending) { setMsgs((l) => l && l.filter((x) => x.id !== m.id)); return; } // belum sampai ke server: cukup buang dari layar
     const r = await fetch(`/api/chat/thread/${m.contactId}`, json('DELETE', { id: m.id }));
@@ -302,7 +330,7 @@ export default function ChatHub() {
             <section className="border-b border-ink/10 p-2"><h2 className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink/45"><span className="relative flex h-2 w-2"><span className="c-ping absolute inset-0 rounded-full bg-emerald-400" /><span className="relative h-2 w-2 rounded-full bg-emerald-500" /></span>Permintaan masuk</h2>
               {data.incoming.map((p, i) => (
                 <div key={p.contactId} style={{ animationDelay: `${i * 50}ms` }} className="a-rise flex items-center gap-3 rounded-2xl bg-emerald-500/[0.07] p-2 ring-1 ring-emerald-500/20"><Avatar name={p.name} />
-                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-ink/50">{ago(p.createdAt)}</p></div>
+                  <div className="min-w-0 flex-1"><p className="flex items-center text-sm font-medium"><span className="truncate">{p.name}</span><UserBadge uid={p.userId} /></p><p className="text-xs text-ink/50">{ago(p.createdAt)}</p></div>
                   <button onClick={() => act(p.contactId, 'accept', `${p.name} sekarang temanmu.`)} aria-label={`Terima ${p.name}`} className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-moss to-teal-600 text-white shadow-md shadow-moss/25 transition hover:-translate-y-0.5 hover:brightness-110 active:scale-90"><FiCheck /></button>
                   <button onClick={() => act(p.contactId, 'decline', 'Permintaan ditolak.')} aria-label={`Tolak ${p.name}`} className="grid h-9 w-9 place-items-center rounded-xl border border-ink/15 bg-card transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-90"><FiX /></button>
                 </div>
@@ -319,7 +347,7 @@ export default function ChatHub() {
                 {f.contactId === active && <span aria-hidden className="a-fade absolute inset-y-3 left-0 w-1 rounded-r-full bg-moss" />}
                 <Avatar name={f.name} online={f.pinned ? undefined : f.online} size="lg" />
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-2"><span className={`flex min-w-0 items-center gap-1.5 text-sm ${f.unread ? 'font-semibold' : 'font-medium'}`}><span className="truncate">{f.name}</span>{f.pinned && <span className="shrink-0 rounded-full bg-moss/15 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-moss">Resmi</span>}</span>{f.last && <span className={`shrink-0 text-[10px] ${f.unread ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-ink/40'}`}>{hm(f.last.createdAt)}</span>}</span>
+                  <span className="flex items-baseline justify-between gap-2"><span className={`flex min-w-0 items-center gap-1.5 text-sm ${f.unread ? 'font-semibold' : 'font-medium'}`}><span className="truncate">{f.name}</span><UserBadge uid={f.userId} />{f.pinned && <span className="shrink-0 rounded-full bg-moss/15 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-moss">Resmi</span>}</span>{f.last && <span className={`shrink-0 text-[10px] ${f.unread ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-ink/40'}`}>{hm(f.last.createdAt)}</span>}</span>
                   <span className={`mt-0.5 flex items-center gap-1 text-xs ${f.unread ? 'text-ink/80' : 'text-ink/55'}`}>
                     <span className="min-w-0 flex-1 truncate">{typing[f.contactId] ? <Typing /> : f.last ? `${f.last.mine ? 'Kamu: ' : ''}${f.last.text}` : f.pinned ? 'Tanya, lapor bug, atau beri saran' : f.online ? 'Online' : 'Belum ada pesan'}</span>
                     {f.unread > 0 && <span key={f.unread} className="a-pop grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white shadow-sm shadow-emerald-500/40">{f.unread}</span>}
@@ -333,7 +361,7 @@ export default function ChatHub() {
             <section className="border-t border-ink/10 p-2"><h2 className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink/45">Menunggu persetujuan</h2>
               {data.outgoing.map((p) => (
                 <div key={p.contactId} className="a-rise flex items-center gap-3 rounded-xl p-2"><Avatar name={p.name} />
-                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-ink/50">Dikirim {ago(p.createdAt)}</p></div>
+                  <div className="min-w-0 flex-1"><p className="flex items-center text-sm font-medium"><span className="truncate">{p.name}</span><UserBadge uid={p.userId} /></p><p className="text-xs text-ink/50">Dikirim {ago(p.createdAt)}</p></div>
                   <button onClick={() => act(p.contactId, 'cancel', 'Permintaan dibatalkan.')} className="rounded-lg border border-ink/15 px-2.5 py-1.5 text-xs transition hover:bg-ink/5 active:scale-95">Batalkan</button>
                 </div>
               ))}
@@ -363,7 +391,7 @@ export default function ChatHub() {
             <header className="relative z-[2] flex items-center gap-2 border-b border-ink/10 bg-card/80 px-2 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] shadow-sm backdrop-blur-xl sm:gap-3 sm:px-4 md:pt-2.5">
               <button onClick={() => setActive(null)} aria-label="Kembali ke daftar teman" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl transition hover:bg-ink/5 active:scale-90 md:hidden"><FiArrowLeft size={20} /></button>
               <Avatar name={friend.name} online={friend.pinned ? undefined : friend.online} size="lg" />
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold sm:text-base">{friend.name}{friend.pinned && <span className="ml-2 rounded-full bg-moss/15 px-2 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-moss">Resmi</span>}</p><p className="truncate text-xs">{friend.pinned ? <span className="text-ink/50">Pengembang TodoFlow · balasan bisa tertunda</span> : typing[friend.contactId] ? <Typing name={friend.name} /> : <Status online={friend.online} lastSeen={friend.lastSeen} />}</p></div>
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold sm:text-base">{friend.name}<UserBadge uid={friend.userId} />{friend.pinned && <span className="ml-2 rounded-full bg-moss/15 px-2 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-moss">Resmi</span>}</p><p className="truncate text-xs">{friend.pinned ? <span className="text-ink/50">Pengembang TodoFlow · balasan bisa tertunda</span> : typing[friend.contactId] ? <Typing name={friend.name} /> : <Status online={friend.online} lastSeen={friend.lastSeen} />}</p></div>
               <div ref={bgBox} className="relative shrink-0">
                 <button type="button" onClick={() => setBgOpen((v) => !v)} aria-expanded={bgOpen} aria-label="Ubah latar belakang chat" title="Latar belakang chat" className={`grid h-10 w-10 place-items-center rounded-xl transition active:scale-90 ${bgOpen ? 'bg-moss/10 text-moss' : 'text-ink/45 hover:bg-ink/5 hover:text-moss'}`}><FiImage size={17} /></button>
                 {bgOpen && (
@@ -409,20 +437,50 @@ export default function ChatHub() {
                       {newDay && <p className="a-fade my-4 flex justify-center"><span className="rounded-full bg-card/90 px-3.5 py-1 text-[11px] font-medium text-ink/55 shadow-sm ring-1 ring-ink/10 backdrop-blur">{day(m.createdAt)}</span></p>}
                       <div className={`group ${mine ? 'c-msg-r justify-end' : 'c-msg-l justify-start'} flex ${head ? 'mt-3' : 'mt-0.5'}`}>
                         <div className={`flex min-w-0 max-w-[86%] flex-col sm:max-w-[72%] ${mine ? 'items-end' : 'items-start'}`}>
-                          <div className={`flex min-w-0 max-w-full items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
+                          <div id={'m-' + m.id} className={`relative ${pick === m.id || pick === 'more:' + m.id ? 'z-20' : ''} flex min-w-0 max-w-full items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
                             {m.deleted ? (
                               <div key="gone" className="c-gone flow-root min-w-0 rounded-[1.25rem] border border-dashed border-ink/20 bg-ink/[0.03] px-3.5 py-2 text-sm italic text-ink/45">
                                 <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><FiSlash size={13} className="shrink-0" />{mine ? 'Kamu menghapus pesan ini' : 'Pesan ini telah dihapus'}</span>
                                 <span className="float-right ml-3 mt-2 text-[10px] not-italic leading-none text-ink/40">{hm(m.createdAt)}</span>
                               </div>
                             ) : (<>
-                              <div className={`flow-root min-w-0 rounded-[1.25rem] px-3.5 py-2 text-sm transition-shadow duration-200 hover:shadow-md ${mine ? 'bg-gradient-to-br from-moss to-moss/85 text-white shadow-md shadow-moss/20' : 'bg-card shadow-sm ring-1 ring-ink/10'} ${m.pending === 'sending' ? 'opacity-80' : ''} ${tail ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}>
-                                <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</span>
-                                <span className={`float-right ml-3 mt-2 inline-flex items-center gap-1 text-[10px] leading-none ${mine ? 'text-white/70' : 'text-ink/45'}`}>{hm(m.createdAt)}{mine && <Ticks seen={seen} pending={!!m.pending} />}</span>
-                              </div>
+                              {(() => { const stk = stickerOf(m.text); const q = byId(m.replyTo); return (
+                              <div className={`min-w-0 ${stk ? '' : `flow-root rounded-[1.25rem] px-3.5 py-2 text-sm transition-shadow duration-200 hover:shadow-md ${mine ? 'bg-gradient-to-br from-moss to-moss/85 text-white shadow-md shadow-moss/20' : 'bg-card shadow-sm ring-1 ring-ink/10'} ${tail ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`} ${m.pending === 'sending' ? 'opacity-80' : ''}`}>
+                                {m.replyTo && (
+                                  <button type="button" onClick={() => { const el = document.getElementById('m-' + m.replyTo); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} className={`mb-1.5 block w-full max-w-[16rem] truncate rounded-lg border-l-2 px-2 py-1 text-left text-xs ${mine && !stk ? 'border-white/60 bg-white/15 text-white/85' : 'border-moss bg-ink/5 text-ink/60'}`}>
+                                    {q && !q.deleted ? <><b className="font-medium">{q.from === data?.me.id ? 'Kamu' : q.name}</b> · {preview(q.text)}</> : 'Pesan sebelumnya'}
+                                  </button>
+                                )}
+                                {stk
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  ? <img src={stk} alt="Stiker" loading="lazy" referrerPolicy="no-referrer" className="max-h-40 w-auto max-w-[10rem] object-contain" />
+                                  : <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</span>}
+                                <span className={`${stk ? 'block text-right' : 'float-right ml-3 mt-2'} inline-flex items-center gap-1 text-[10px] leading-none ${mine && !stk ? 'text-white/70' : 'text-ink/45'}`}>{hm(m.createdAt)}{mine && <Ticks seen={seen} pending={!!m.pending} />}</span>
+                              </div>); })()}
+                              {!m.pending && (<>
+                                <button onClick={() => { setReply(m); ta.current?.focus(); }} aria-label="Balas pesan" title="Balas" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/30 opacity-0 transition hover:bg-ink/5 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"><FiCornerUpLeft size={13} /></button>
+                                <button onClick={() => setPick(pick === m.id ? null : m.id)} aria-label="Beri reaksi" title="Reaksi" aria-expanded={pick === m.id} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/30 opacity-0 transition hover:bg-ink/5 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"><FiSmile size={13} /></button>
+                              </>)}
+                              {pick === m.id && (
+                                <div className={`absolute top-9 z-20 ${mine ? 'right-0' : 'left-0'}`}>
+                                  <div className="a-pop mb-1 flex gap-0.5 rounded-full border border-ink/10 bg-card px-1.5 py-1 shadow-lg">
+                                    {QUICK.map((e) => <button key={e} onClick={() => react(m, e)} className="grid h-8 w-8 place-items-center rounded-full text-lg transition hover:scale-125 hover:bg-ink/5 active:scale-95">{e}</button>)}
+                                    <button onClick={() => setPick('more:' + m.id)} aria-label="Emoji lainnya" className="grid h-8 w-8 place-items-center rounded-full text-ink/50 hover:bg-ink/5"><FiChevronDown size={16} /></button>
+                                  </div>
+                                </div>
+                              )}
+                              {pick === 'more:' + m.id && (
+                                <div className={`absolute top-9 z-20 ${mine ? 'right-0' : 'left-0'}`}><EmojiPicker mode="react" onEmoji={(e) => react(m, e)} onClose={() => setPick(null)} /></div>
+                              )}
                               {mine && m.pending !== 'sending' && <button onClick={() => del(m)} aria-label="Hapus pesan" title="Hapus" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/30 opacity-0 transition hover:bg-rose-500/10 hover:text-rose-500 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"><FiTrash2 size={13} /></button>}
                             </>)}
                           </div>
+                          {!m.deleted && m.reacts && Object.keys(m.reacts).length > 0 && (
+                            <div className={`mt-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : ''}`}>
+                              {Object.entries(m.reacts).map(([e, us]) => { const on = !!data && us.includes(data.me.id); return (
+                                <button key={e} onClick={() => react(m, e)} aria-pressed={on} title={us.map((u) => (u === data?.me.id ? 'Kamu' : friend?.userId === u ? friend.name : 'Anggota')).join(', ')} className={`a-pop flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ring-1 transition active:scale-90 ${on ? 'bg-moss/15 text-moss ring-moss/40' : 'bg-card ring-ink/10 hover:bg-ink/10'}`}>{e}<span className="font-mono">{us.length}</span></button>); })}
+                            </div>
+                          )}
                           {m.pending === 'failed' && (
                             <span role="alert" className="a-shake flex items-center gap-2 px-1 pt-0.5 text-[11px] font-medium text-rose-500">Gagal terkirim
                               <button type="button" onClick={() => retry(m)} className="underline underline-offset-2 hover:text-rose-600">Coba lagi</button>
@@ -445,11 +503,20 @@ export default function ChatHub() {
               )}
             </div>
 
-            <form onSubmit={send} className="relative bg-card px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-3 md:pb-3">
+            {reply && (
+              <div className="a-rise relative z-30 flex items-center gap-2 border-t border-ink/10 bg-ink/[0.03] px-3 py-2 text-xs text-ink/60">
+                <FiCornerUpLeft size={13} className="shrink-0 text-moss" />
+                <span className="min-w-0 flex-1 truncate">Membalas <b className="font-medium text-ink/80">{reply.from === data?.me.id ? 'dirimu' : reply.name}</b> · {preview(reply.text)}</span>
+                <button onClick={() => setReply(null)} aria-label="Batalkan balasan" className="grid h-6 w-6 place-items-center rounded-md hover:bg-ink/10"><FiX size={13} /></button>
+              </div>
+            )}
+            <form onSubmit={send} className="relative z-30 bg-card px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-3 md:pb-3">
               {text.length > 800 && <span className={`a-fade absolute right-6 top-0 -translate-y-0.5 text-[10px] font-medium ${text.length >= 1000 ? 'text-rose-500' : 'text-ink/40'}`}>{text.length}/1000</span>}
-              <div className="flex items-end gap-2 rounded-[1.75rem] border border-ink/10 bg-ink/[0.04] p-1.5 pl-4 transition-all duration-300 focus-within:border-moss focus-within:bg-card focus-within:shadow-lg focus-within:shadow-moss/10 focus-within:ring-4 focus-within:ring-moss/15">
+              <div className="flex items-end gap-1 rounded-[1.75rem] border border-ink/10 bg-ink/[0.04] p-1.5 pl-1.5 transition-all duration-300 focus-within:border-moss focus-within:bg-card focus-within:shadow-lg focus-within:shadow-moss/10 focus-within:ring-4 focus-within:ring-moss/15">
+                <button type="button" data-emoji-toggle onClick={() => setEmojiOpen((o) => !o)} aria-label="Emoji dan stiker" aria-expanded={emojiOpen} title="Emoji & stiker" className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition hover:bg-ink/5 ${emojiOpen ? 'text-moss' : 'text-ink/45'}`}><FiSmile size={20} /></button>
+                {emojiOpen && <div className="absolute bottom-full left-2 mb-2"><EmojiPicker onEmoji={insertEmoji} onSticker={sendSticker} onClose={() => setEmojiOpen(false)} /></div>}
                 <textarea ref={ta} value={text} onChange={(e) => onType(e.target.value)} onKeyDown={onKey} rows={1} maxLength={1000} placeholder="Tulis pesan…" aria-label="Tulis pesan (Enter kirim, Shift+Enter baris baru)"
-                  className="max-h-32 min-h-[2.5rem] min-w-0 flex-1 resize-none bg-transparent py-2 text-base leading-snug outline-none placeholder:text-ink/40 sm:text-sm" />
+                  className="ml-1 max-h-32 min-h-[2.5rem] min-w-0 flex-1 resize-none bg-transparent py-2 text-base leading-snug outline-none placeholder:text-ink/40 sm:text-sm" />
                 <button type="submit" disabled={!text.trim()} aria-label="Kirim" className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-moss to-teal-600 text-white shadow-lg shadow-moss/30 transition duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-90 disabled:translate-y-0 disabled:from-ink/10 disabled:to-ink/10 disabled:text-ink/30 disabled:shadow-none"><FiSend key={sendTick} size={18} className={`${sendTick ? 'c-fly' : ''} -translate-x-px translate-y-px`} /></button>
               </div>
             </form>

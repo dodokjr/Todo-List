@@ -1,3 +1,4 @@
+import { preview } from '@/lib/stickers';
 import { mon } from '@/lib/monitor';
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
@@ -21,7 +22,7 @@ async function _GET() {
   const live = rows.filter((r) => r.x);
   const friends = live.filter((r) => r.c.status === 'accepted').map(({ c, id, x }) => {
     const mine = dms.filter((m) => m.contactId === c.id); const last = mine[mine.length - 1]; const seen = seenOf(c, me);
-    return { contactId: c.id, userId: id, name: x!.name, pinned: id === DEV_ID, online: id === DEV_ID ? false : isOnline(id), lastSeen: id === DEV_ID ? '' : lastSeenOf(id, x!.lastSeen), peerSeen: seenOf(c, id), unread: mine.filter((m) => !isGone(m) && m.to === me && m.createdAt > seen).length, last: last ? { text: isGone(last) ? (last.from === me ? 'Kamu menghapus pesan' : 'Pesan telah dihapus') : last.text, createdAt: last.createdAt, mine: last.from === me } : null };
+    return { contactId: c.id, userId: id, name: x!.name, pinned: id === DEV_ID, online: id === DEV_ID ? false : isOnline(id), lastSeen: id === DEV_ID ? '' : lastSeenOf(id, x!.lastSeen), peerSeen: seenOf(c, id), unread: mine.filter((m) => !isGone(m) && m.to === me && m.createdAt > seen).length, last: last ? { text: isGone(last) ? (last.from === me ? 'Kamu menghapus pesan' : 'Pesan telah dihapus') : preview(last.text), createdAt: last.createdAt, mine: last.from === me } : null };
   }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.last?.createdAt || '').localeCompare(a.last?.createdAt || '') || a.name.localeCompare(b.name, 'id'));
   const pend = (inbound: boolean) => live.filter((r) => r.c.status === 'pending' && (r.c.userB === me) === inbound).map(({ c, id, x }) => ({ contactId: c.id, userId: id, name: x!.name, createdAt: c.createdAt }));
   return NextResponse.json({ me: { id: me, name: self.name }, friends, incoming: pend(true), outgoing: pend(false) });

@@ -1,4 +1,6 @@
 'use client';
+import DevBadge from './DevBadge';
+import { MarkIcon } from './UserBadge';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { FiActivity, FiBell, FiCopy, FiFolder, FiLogOut, FiRefreshCw, FiSearch, FiSend, FiTrash2, FiUsers, FiAlertTriangle, FiX, FiPackage, FiPlus, FiMessageCircle, FiServer, FiCpu, FiShield, FiEdit3, FiTerminal, FiCheckSquare, FiEye, FiArrowUpRight } from 'react-icons/fi';
@@ -170,11 +172,11 @@ function Users({ d, reload }: { d: Data; reload: () => void }) {
           <tbody>
             {rows.map((u) => (
               <tr key={u.id} className="border-b border-ink/[0.05] transition last:border-0 hover:bg-ink/[0.02]">
-                <td className="p-3"><div className="flex items-center gap-3"><div className="relative"><Avatar name={u.name} /><Dot online={u.online} className="absolute -bottom-0.5 -right-0.5" /></div><div className="min-w-0"><p className="truncate font-medium">{u.name}</p><p className="truncate text-xs text-ink/50">{u.email}</p></div></div></td>
+                <td className="p-3"><div className="flex items-center gap-3"><div className="relative"><Avatar name={u.name} /><Dot online={u.online} className="absolute -bottom-0.5 -right-0.5" /></div><div className="min-w-0"><p className="flex items-center font-medium"><span className="truncate">{u.name}</span>{u.badge && <MarkIcon mark={u.badge} />}</p><p className="truncate text-xs text-ink/50">{u.email}</p></div></div></td>
                 <td className="p-3"><button onClick={() => copy(u.id)} title="Salin ID" className="flex items-center gap-1.5 rounded-md bg-ink/[0.05] px-2 py-1 font-mono text-xs text-ink/60 transition hover:text-moss">{u.id.slice(0, 8)}…<FiCopy size={12} /></button></td>
                 <td className="p-3"><span className="text-xs text-ink/60">{u.online ? <Pill tone="ok">Online</Pill> : u.lastSeen ? ago(u.lastSeen) : 'Belum pernah'}</span></td>
                 <td className="p-3 text-right tabular-nums">{u.folders}</td>
-                <td className="p-3 text-right"><button onClick={() => setDel(u)} aria-label={`Hapus ${u.name}`} className={iconBtn}><FiTrash2 size={15} /></button></td>
+                <td className="p-3"><div className="flex items-center justify-end gap-1"><DevBadge user={u} onSaved={reload} /><button onClick={() => setDel(u)} aria-label={`Hapus ${u.name}`} className={iconBtn}><FiTrash2 size={15} /></button></div></td>
               </tr>
             ))}
             {!rows.length && <tr><td colSpan={5}><Empty icon={<FiUsers />}>Tidak ada pengguna.</Empty></td></tr>}

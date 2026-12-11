@@ -8,6 +8,8 @@ import { logEv } from '@/lib/log';
 import { notifyAssigned, notifyDone } from '@/lib/tasknotify';
 import { cleanLabels, cleanLinks, parseItems } from '@/lib/taskx';
 import { DONE_TEXT } from '@/lib/streak';
+import { parseDeps } from '@/lib/planx';
+import { packTrash } from '@/lib/trash';
 const LBL: Record<string, string> = { todo: 'Akan dikerjakan', doing: 'Sedang berjalan', done: 'Selesai' };
 function nextDue(d: string, r: string) {
   const x = new Date((d || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z');
@@ -25,6 +27,14 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if ('links' in b) p.links = cleanLinks(b.links);
   if ('remind' in b) p.remind = ['0', '1', '2', '3', '7'].includes(String(b.remind)) ? String(b.remind) : '';
   if ('due' in p || 'remind' in p) p.reminded = '';
+  // Task Dependency ditegakkan di server: tugas tidak boleh mulai/selesai selama prasyaratnya belum selesai
+  if (p.status && p.status !== 'todo' && p.status !== t.status) {
+    const need = parseDeps(await db.listEvents(t.workspaceId)).get(t.id) || [];
+    if (need.length) {
+      const all = await db.listTasks(t.workspaceId); const open = need.map((id) => all.find((x) => x.id === id)).filter((x): x is NonNullable<typeof x> => !!x && x.status !== 'done');
+      if (open.length) return NextResponse.json({ error: `Belum bisa: selesaikan dulu ${open.slice(0, 3).map((x) => `"${x.title.slice(0, 30)}"`).join(', ')}${open.length > 3 ? ` dan ${open.length - 3} lainnya` : ''}.`, blockers: open.map((x) => x.id) }, { status: 409 });
+    }
+  }
   if (p.status && p.status !== t.status) acts.push(p.status === 'done' ? DONE_TEXT : `memindahkan ke "${LBL[p.status] || p.status}"`);
   if ('labels' in p && p.labels !== (t.labels || '')) acts.push('mengubah label');
   if ('assignee' in p && p.assignee !== t.assignee) acts.push('mengubah penanggung jawab');
@@ -49,6 +59,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 }
 async function _DELETE(_: Request, { params }: { params: { id: string } }) {
   const g = await guard(params.id); if (!g) return NextResponse.json({ error: 'Dilarang' }, { status: 403 });
+  // Salin ke Tempat Sampah dulu: bila gagal disimpan, tugas tidak jadi dihapus
+  await logEv(g.t.workspaceId, '', g.u, 'trash', g.t.id, packTrash(g.t, await db.listEvents(g.t.workspaceId)));
   await db.deleteTask(params.id);
   // Bersihkan relasi dependensi yang menyangkut tugas ini
   try {

@@ -1,6 +1,7 @@
 import { db } from './db';
 import { emit } from './bus';
 import type { Contact, DM } from './types';
+import { parseReacts } from './stickers';
 // Chat pribadi antar teman. Teman ditambah lewat ID pengguna; pihak penerima harus menerima dulu.
 export const peerOf = (c: Contact, me: string) => (c.userA === me ? c.userB : c.userA);
 export const seenOf = (c: Contact, me: string) => (c.userA === me ? c.seenA : c.seenB) || '';
@@ -8,7 +9,7 @@ export const seenOf = (c: Contact, me: string) => (c.userA === me ? c.seenA : c.
 // supaya kedua pihak melihat "Pesan ini telah dihapus" dan bukan pesan yang tiba-tiba lenyap.
 export const GONE = '[[pesan-dihapus]]';
 export const isGone = (m: { text: string }) => m.text === GONE;
-export const dmView = (m: DM, name: string) => ({ id: m.id, contactId: m.contactId, from: m.from, to: m.to, name, text: isGone(m) ? '' : m.text, createdAt: m.createdAt, deleted: isGone(m) });
+export const dmView = (m: DM, name: string) => ({ id: m.id, contactId: m.contactId, from: m.from, to: m.to, name, text: isGone(m) ? '' : m.text, createdAt: m.createdAt, deleted: isGone(m), reacts: isGone(m) ? {} : parseReacts(m.reacts), replyTo: m.replyTo || '' });
 // Kirim sinyal real-time ke satu pengguna (lewat koneksi SSE /api/presence miliknya). Format di kabel: "<tipe>+<json>".
 // Pemanggil boleh menulis tipe dengan atau tanpa tanda "+" ('dm+' dan 'dm' sama). Sebelumnya tipe 'dm+' menjadi "dm++{...}"
 // sehingga JSON.parse di klien gagal diam-diam dan chat baru muncul hanya lewat polling 30 detik.

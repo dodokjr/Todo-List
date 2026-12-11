@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import UserBadge from '@/components/UserBadge';
 import { getUid } from '@/lib/auth';
 import { getUser, myWorkspaces } from '@/lib/cached';
 import BottomBar from '@/components/BottomBar';
@@ -21,7 +22,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
       <header className="border-b border-ink/10 bg-paper/60 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 md:px-8">
           <Logo href="/dashboard" />
-          <span className="hidden max-w-[50%] truncate text-sm text-ink/60 sm:block">{user.name}</span>
+          <span className="hidden max-w-[50%] truncate text-sm text-ink/60 sm:block">{user.name}<UserBadge uid="me" /></span>
         </div>
       </header>
       <main className="mx-auto max-w-6xl p-4 pb-32 md:p-8 md:pb-32">{children}</main>

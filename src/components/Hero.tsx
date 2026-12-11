@@ -1,4 +1,5 @@
 'use client';
+import UserBadge from '@/components/UserBadge';
 import { useEffect, useState } from 'react';
 import { FiAlertTriangle, FiClock, FiFlag, FiUser, FiUsers } from 'react-icons/fi';
 import type { T } from './t';
@@ -103,7 +104,7 @@ export default function Hero({ name, team, live, tasks, doneKey, actions }: Prop
               {team ? <FiUsers size={20} /> : <FiUser size={20} />}
             </span>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-xl font-semibold tracking-tight sm:text-2xl md:text-3xl">{name}</h1>
+              <h1 className="truncate font-display text-xl font-semibold tracking-tight sm:text-2xl md:text-3xl">{name}<UserBadge uid="me" /></h1>
               <p className="flex items-center gap-1.5 text-xs text-ink/50" title={live ? 'Terhubung real-time' : 'Menyambung ulang...'}>
                 <span className="relative flex h-1.5 w-1.5">
                   {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-moss opacity-60" />}

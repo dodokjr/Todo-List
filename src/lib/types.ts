@@ -7,7 +7,7 @@ export type Message = { id: string; workspaceId: string; userId: string; text: s
 // Pertemanan lewat ID pengguna. userA = pengirim permintaan, userB = penerima. status: pending | accepted.
 // seenA/seenB: ISO waktu terakhir tiap pihak membuka percakapan (dipakai untuk hitung pesan belum dibaca).
 export type Contact = { id: string; userA: string; userB: string; status: 'pending' | 'accepted' | string; createdAt: string; seenA: string; seenB: string };
-export type DM = { id: string; contactId: string; from: string; to: string; text: string; createdAt: string }; // pesan pribadi antar teman
+export type DM = { id: string; contactId: string; from: string; to: string; text: string; createdAt: string; reacts?: string; replyTo?: string }; // reacts: JSON {emoji: [userId]}; replyTo: id pesan yang dibalas; // pesan pribadi antar teman
 // Alert dari developer. kind: birthday | sleep | info. target: 'all' atau id pengguna.
 // daily: '' = sekali kirim; 'HH:MM' = muncul setiap hari pada jam itu (waktu perangkat penerima) sampai dihapus.
 // Catatan pembaruan (changelog) dari developer. items: satu perubahan per baris, format "tipe|teks" (tipe: baru | perbaikan | ubah).
@@ -34,7 +34,7 @@ export interface Store {
   // ---- teman & chat pribadi ----
   createContact(c: Contact): Promise<void>; contactById(id: string): Promise<Contact | null>; contactsOf(uid: string): Promise<Contact[]>; contactBetween(a: string, b: string): Promise<Contact | null>;
   updateContact(id: string, p: Partial<Contact>): Promise<void>; deleteContact(id: string): Promise<void>;
-  addDM(m: DM): Promise<void>; listDMs(contactId: string, limit?: number): Promise<DM[]>; dmsOf(uid: string): Promise<DM[]>; listDMsSince(contactId: string, since: string): Promise<DM[]>; dmById(id: string): Promise<DM | null>; deleteDM(id: string): Promise<void>; deleteDMsOf(contactId: string): Promise<void>;
+  addDM(m: DM): Promise<void>; listDMs(contactId: string, limit?: number): Promise<DM[]>; dmsOf(uid: string): Promise<DM[]>; listDMsSince(contactId: string, since: string): Promise<DM[]>; dmById(id: string): Promise<DM | null>; updateDM(id: string, p: Partial<DM>): Promise<void>; deleteDM(id: string): Promise<void>; deleteDMsOf(contactId: string): Promise<void>;
   listTasks(wid: string): Promise<Task[]>; taskById(id: string): Promise<Task | null>;
   createTask(t: Task): Promise<void>; updateTask(id: string, p: Partial<Task>): Promise<void>; deleteTask(id: string): Promise<void>;
 }

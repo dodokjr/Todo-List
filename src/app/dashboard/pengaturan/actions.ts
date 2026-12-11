@@ -1,5 +1,6 @@
 'use server';
 
+import { appUrl } from '@/lib/appurl';
 import { revalidatePath } from 'next/cache';
 import { createHash, randomBytes } from 'crypto';
 import { headers } from 'next/headers';
@@ -48,11 +49,9 @@ async function renewSession(uid: string) {
   await setSession(uid);
 }
 
-// Alamat dasar untuk tautan di email: APP_URL bila diisi, kalau tidak dari header permintaan
+// Alamat dasar untuk tautan di email: APP_URL bila diisi, lalu host permintaan (bukan localhost), terakhir alamat produksi bawaan (lib/appurl.ts)
 function baseUrl() {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
-  const h = headers(); const host = h.get('x-forwarded-host') || h.get('host') || 'localhost:3000';
-  return `${h.get('x-forwarded-proto') || (host.startsWith('localhost') ? 'http' : 'https')}://${host}`;
+  const h = headers(); return appUrl(h.get('x-forwarded-host') || h.get('host'), h.get('x-forwarded-proto'));
 }
 
 // Email BARU belum dipakai: kirim tautan aktivasi ke alamat itu. Email lama tetap berlaku sampai tautan diklik

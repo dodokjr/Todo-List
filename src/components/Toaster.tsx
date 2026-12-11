@@ -123,6 +123,7 @@ export default function Toaster() {
                 <div className="min-w-0 pt-0.5">
                   <p className="text-sm font-semibold leading-tight">{t.title || s.title}</p>
                   <p className="mt-0.5 break-words text-sm text-ink/70">{t.message}</p>
+                  {t.action && <button type="button" onClick={() => { t.action!.run(); close(t.id); }} className="mt-1.5 rounded-lg bg-moss/15 px-2.5 py-1 text-xs font-semibold text-moss transition hover:bg-moss/25 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/50">{t.action.label}</button>}
                 </div>
               </div>
               <button
@@ -138,7 +139,7 @@ export default function Toaster() {
                 aria-hidden
                 onAnimationEnd={() => close(t.id)}
                 className={`tf-bar absolute inset-x-0 bottom-0 h-0.5 ${s.bar} group-hover:[animation-play-state:paused]`}
-                style={{ animationDuration: `${LIFE[t.type]}ms` }}
+                style={{ animationDuration: `${t.life || LIFE[t.type]}ms` }}
               />
             </div>
           );
