@@ -55,6 +55,7 @@ export default async function Root({ children }: { children: React.ReactNode }) 
         <GlobalRealtime initialUid={uid} />
         {/* Pemutar musik: ada di root layout supaya lagu tidak berhenti saat pindah halaman. Hanya tampil jika sudah login */}
         <MusicLoader initialUid={uid} />
+        <script src="https://pantauapps.vercel.app/tracker.js" data-key="pk_748c3691-67a8-435f-bfe1-3c691ef8dedc" defer></script>
       </body>
     </html>
   );
